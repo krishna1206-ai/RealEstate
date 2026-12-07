@@ -1,18 +1,25 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 import React from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CATS, COMPANY, LINKS } from '../data';
-import { callUs, emailUs, openUrl } from '../contact';
+import { CATS, COMPANY, LINKS, SOCIAL } from '../data';
+import { callUs, emailUs, openUrl, whatsappUs } from '../contact';
 import { useStore } from '../store';
 import { C, F, MAXW } from '../theme';
 
-export function Logo({ light }: { light?: boolean }) {
+const MARK = require('../../assets/logo-mark.png');
+const WORDMARK = require('../../assets/logo-wordmark.png'); // 200 × 19, from indiaresidential.com
+
+/** The company's "ir" mark with its indiaresidential.com wordmark (or white text on dark grounds). */
+export function Logo({ light, compact }: { light?: boolean; compact?: boolean }) {
+  const w = compact ? 150 : 200;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <View style={st.logoMark}><Ionicons name="home" size={17} color={C.white} /></View>
-      <Text style={[st.logoTxt, light && { color: C.white }]}>{COMPANY.name}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }} accessibilityLabel={COMPANY.name}>
+      <Image source={MARK} style={st.logoMark} />
+      {light
+        ? <Text style={st.logoTxt}>{COMPANY.name}</Text>
+        : <Image source={WORDMARK} style={{ width: w, height: (w * 19) / 200 }} resizeMode="contain" />}
     </View>
   );
 }
@@ -24,11 +31,12 @@ export function TopBar() {
   const { width } = useWindowDimensions();
   const { user } = useStore();
   const wide = width >= 900;
+  const narrow = width < 480;
   const go = (h: Href) => () => router.push(h);
   return (
     <View style={[st.bar, { paddingTop: insets.top + 8 }]}>
       <View style={st.barIn}>
-        <Pressable onPress={go('/')} accessibilityRole="link"><Logo /></Pressable>
+        <Pressable onPress={go('/')} accessibilityRole="link"><Logo compact={narrow} /></Pressable>
         {wide && (
           <View style={st.menu}>
             <MenuLink label="Residential" onPress={go('/listings/residential')} />
@@ -54,9 +62,15 @@ export function TopBar() {
               <Ionicons name="heart-outline" size={23} color={C.ink} />
             </Pressable>
           )}
-          <Pressable onPress={go('/property-submit-front')} style={st.add} accessibilityRole="button">
-            <Text style={st.addTxt}>Add Listing</Text>
-          </Pressable>
+          {narrow ? (
+            <Pressable onPress={go('/property-submit-front')} hitSlop={8} accessibilityLabel="Add Listing">
+              <Ionicons name="add-circle-outline" size={25} color={C.red} />
+            </Pressable>
+          ) : (
+            <Pressable onPress={go('/property-submit-front')} style={st.add} accessibilityRole="button">
+              <Text style={st.addTxt}>Add Listing</Text>
+            </Pressable>
+          )}
           <Pressable onPress={go(user ? '/account' : '/login')} hitSlop={8} accessibilityLabel={user ? 'My account' : 'Log in'}>
             <Ionicons name={user ? 'person-circle' : 'person-circle-outline'} size={28} color={user ? C.red : C.ink} />
           </Pressable>
@@ -82,6 +96,16 @@ export function Footer() {
         <View style={st.fCol}>
           <Logo light />
           <Text style={st.fTag}>{COMPANY.tagline}.</Text>
+          <View style={st.social}>
+            {SOCIAL.map(x => (
+              <Pressable key={x.url} onPress={() => openUrl(x.url)} style={st.socialBtn} accessibilityLabel={x.label} accessibilityRole="link">
+                <Ionicons name={x.icon} size={18} color={C.white} />
+              </Pressable>
+            ))}
+            <Pressable onPress={() => whatsappUs()} style={st.socialBtn} accessibilityLabel="WhatsApp" accessibilityRole="link">
+              <Ionicons name="logo-whatsapp" size={18} color={C.white} />
+            </Pressable>
+          </View>
         </View>
         <View style={st.fCol}>
           <Text style={st.fHead}>Company</Text>
@@ -100,9 +124,10 @@ export function Footer() {
           {COMPANY.offices.map(o => <Text key={o.city} style={st.fTxt}>{o.address}</Text>)}
           <L t={COMPANY.phone} onPress={callUs} />
           <L t={COMPANY.email} onPress={() => emailUs()} />
+          <L t="indiaresidential.com" onPress={() => openUrl(COMPANY.website)} />
         </View>
       </View>
-      <Text style={st.fCopy}>© {new Date().getFullYear()} {COMPANY.name}. Sample company details shown.</Text>
+      <Text style={st.fCopy}>© {new Date().getFullYear()} {COMPANY.name}. All rights reserved.</Text>
     </View>
   );
 }
@@ -110,8 +135,10 @@ export function Footer() {
 const st = StyleSheet.create({
   bar: { backgroundColor: C.bg, borderBottomWidth: 1, borderColor: C.line, paddingBottom: 10 },
   barIn: { width: '100%', maxWidth: MAXW, alignSelf: 'center', paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 16 },
-  logoMark: { width: 32, height: 32, borderRadius: 4, backgroundColor: C.red, alignItems: 'center', justifyContent: 'center' },
-  logoTxt: { fontSize: 19, fontFamily: F.b, color: C.ink, letterSpacing: -0.3 },
+  logoMark: { width: 34, height: 34, borderRadius: 4 },
+  logoTxt: { fontSize: 19, fontFamily: F.b, color: C.white, letterSpacing: -0.3 },
+  social: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  socialBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
   menu: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: 12 },
   menuLink: { paddingHorizontal: 10, paddingVertical: 10 },
   menuTxt: { fontSize: 15, fontFamily: F.m, color: C.ink },

@@ -64,7 +64,7 @@ export default function About() {
           <Btn title="Post your requirement" onPress={() => router.push('/post-requirement')} />
           <Btn title="Contact us" kind="outline" onPress={() => router.push('/contact-us')} />
         </View>
-        <Note>Company description, figures and contact details are sample content; replace them with the client's own.</Note>
+        <Note>Figures are counted from the listings in this version of the app, which are samples.</Note>
       </Wrap>
       <Footer />
     </Page>

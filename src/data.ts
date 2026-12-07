@@ -181,20 +181,26 @@ export const START_REQ: Requirement = {
   type: 'Apartment', listing: 'Any', sqft: 900, poss: 'Any', amen: ['K', 'G'], at: '', mine: true,
 };
 
-// Sample company details: replace with the client's real ones.
+// Company details as published on https://indiaresidential.com (footer and contact page).
 export const COMPANY = {
   name: 'India Residential',
-  site: 'https://realestate-inky-delta.vercel.app',
+  website: 'https://indiaresidential.com',
+  site: 'https://realestate-inky-delta.vercel.app', // this app's web build, used in share links
   tagline: 'Your one-stop shop for buying, selling and managing your Indian property',
-  phone: '+91 44 5555 0100',
-  whatsapp: '914455550100',
-  email: 'info@indiaresidential.example',
+  phone: '+91 88256 86571',
+  whatsapp: '916384553139',
+  email: 'admin@indiaresidential.com',
   offices: [
-    { city: 'Chennai', address: 'First Floor, Sample Towers, Adambakkam, Chennai 600088' },
-    { city: 'Coimbatore', address: 'Sample Complex, Sathy Main Road, Saravanampatty, Coimbatore 641035' },
+    { city: 'Chennai', address: 'No 62, First Floor, New Karikalan Street, Adambakkam, Chennai 600088' },
+    { city: 'Coimbatore', address: '1/1, Sathy Main Road, VRV Complex, Vazhiyampalayam Pirivu (near SNS College), Saravanampatty, Coimbatore 641035' },
   ],
-  hours: 'Mon to Sat, 9:30 am to 7 pm',
 };
+
+export const SOCIAL = [
+  { label: 'Facebook', icon: 'logo-facebook', url: 'https://www.facebook.com/Indiaresidential/' },
+  { label: 'Instagram', icon: 'logo-instagram', url: 'https://www.instagram.com/indiaresidentialonline/' },
+  { label: 'YouTube', icon: 'logo-youtube', url: 'https://www.youtube.com/@indiaresidential' },
+] as const;
 
 export const LINKS = [
   { label: 'TNRERA', url: 'https://rera.tn.gov.in/' },

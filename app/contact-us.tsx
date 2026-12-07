@@ -58,7 +58,7 @@ export default function Contact() {
               <Panel>
                 <View style={st.line}><Ionicons name="call-outline" size={18} color={C.red} /><Text style={st.p}>{COMPANY.phone}</Text></View>
                 <View style={st.line}><Ionicons name="mail-outline" size={18} color={C.red} /><Text style={st.p}>{COMPANY.email}</Text></View>
-                <View style={st.line}><Ionicons name="time-outline" size={18} color={C.red} /><Text style={st.p}>{COMPANY.hours}</Text></View>
+                <View style={st.line}><Ionicons name="logo-whatsapp" size={18} color={C.red} /><Text style={st.p}>WhatsApp +91 63845 53139</Text></View>
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                   <Btn small title="Call" icon="call-outline" onPress={callUs} style={{ flex: 1 }} />
                   <Btn small kind="outline" title="WhatsApp" icon="logo-whatsapp" onPress={() => whatsappUs()} style={{ flex: 1, backgroundColor: C.bg }} />
@@ -67,7 +67,7 @@ export default function Contact() {
               </Panel>
             </View>
           </View>
-          <Note>Office addresses and numbers are samples.</Note>
+          <Note>Listings shown in this version of the app are samples.</Note>
         </Wrap>
         <Footer />
       </Page>

@@ -11,16 +11,34 @@
       "bundleIdentifier": "com.indiaresidential.app"
     },
     "android": {
-      "package": "com.indiaresidential.app"
+      "package": "com.indiaresidential.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#ffffff"
+      }
     },
     "web": {
       "bundler": "metro",
-      "output": "single"
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "name": "India Residential",
+      "shortName": "India Residential",
+      "themeColor": "#eb1d39"
     },
     "plugins": [
       "expo-router",
       "expo-status-bar",
-      "expo-font"
-    ]
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/logo-mark.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ]
+    ],
+    "icon": "./assets/icon.png"
   }
 }
