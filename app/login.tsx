@@ -29,8 +29,8 @@ export default function Login() {
     <Page>
       <Wrap style={{ paddingTop: 24, maxWidth: 460 }}>
         <Text style={st.h1}>Sign into your account</Text>
-        <Field label="Username or email" value={id} onChangeText={t => { setId(t); setErr(''); }} autoCapitalize="none" autoComplete="username" />
-        <Field label="Password" value={pw} onChangeText={t => { setPw(t); setErr(''); }} secureTextEntry autoComplete="password" onSubmitEditing={submit} />
+        <Field label="Username or email" value={id} onChangeText={t => { setId(t); setErr(''); }} autoCapitalize="none" autoCorrect={false} autoComplete="username" />
+        <Field label="Password" value={pw} onChangeText={t => { setPw(t); setErr(''); }} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="password" onSubmitEditing={submit} />
         {err ? <Text style={st.err}>{err}</Text> : null}
         <Btn title={busy ? 'Signing in…' : 'Login'} onPress={submit} disabled={busy} style={{ marginTop: 18 }} />
         <View style={st.links}>

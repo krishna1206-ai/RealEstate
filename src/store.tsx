@@ -259,7 +259,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(s => ({ ...s, session }));
       return { user: session.user };
     } catch (e) {
-      if (e instanceof ApiError && e.noPlugin && id.trim().toLowerCase() === DEMO.login && password === DEMO.password) {
+      if (e instanceof ApiError && e.noPlugin && id.trim().toLowerCase() === DEMO.login && password.trim().toLowerCase() === DEMO.password) {
         setState(s => ({ ...s, session: { token: DEMO.token, user: DEMO_USER } }));
         return { user: DEMO_USER };
       }
