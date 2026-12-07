@@ -1,17 +1,17 @@
 {
   "expo": {
-    "name": "Nivaas Match",
-    "slug": "nivaas-match",
+    "name": "India Residential",
+    "slug": "india-residential",
     "version": "1.0.0",
-    "scheme": "nivaasmatch",
+    "scheme": "indiaresidential",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.nivaasmatch.app"
+      "bundleIdentifier": "com.indiaresidential.app"
     },
     "android": {
-      "package": "com.nivaasmatch.app"
+      "package": "com.indiaresidential.app"
     },
     "web": {
       "bundler": "metro",

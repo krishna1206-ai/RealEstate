@@ -28,7 +28,7 @@ export const bathsRange = (p: Property) => (p.type === 'Plot' ? '' : span(p.conf
 export const configTxt = (p: Property) =>
   p.type === 'Plot' ? `Plots ${sizeRange(p)}` : `${[...new Set(p.configs.map(c => c.bhk))].join(', ')} BHK ${p.type.toLowerCase()}`;
 export const statusTxt = (p: Property) => (p.status === 'Ready' ? 'Ready to move' : `Possession ${p.status}`);
-export const propRef = (p: Property) => `NM${String(p.id).padStart(5, '0')}`;
+export const propRef = (p: Property) => `IR${String(p.id).padStart(5, '0')}`;
 
 export const budgetTxt = (r: Requirement) =>
   `${r.min ? money(r.min * 1e5) : 'Any'} to ${r.max ? money(r.max * 1e5) : 'any'}`;

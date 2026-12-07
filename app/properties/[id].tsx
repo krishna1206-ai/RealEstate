@@ -8,7 +8,7 @@ import Gallery from '../../src/components/Gallery';
 import PropertyCard, { matchColor, Reasons } from '../../src/components/PropertyCard';
 import { Badge, Btn, Chip, ChipRow, Chips, Empty, Field, Grid, IconBtn, Label, Note, Page, Panel, Wrap } from '../../src/components/ui';
 import { callUs, openMaps, shareText, whatsappUs } from '../../src/contact';
-import { AM, Property } from '../../src/data';
+import { AM, COMPANY, Property } from '../../src/data';
 import {
   baths, bathsRange, bedsRange, bhkTxt, configTxt, fromPrice, inr, match, money, nextDays, priceRange, propRef, sizeRange, statusTxt,
 } from '../../src/match';
@@ -141,7 +141,7 @@ export default function PropertyDetail() {
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <IconBtn icon={fav ? 'heart' : 'heart-outline'} on={fav} label="Favourite" onPress={() => toggleFav(p.id)} style={st.tool} />
               <IconBtn icon="git-compare-outline" on={cmp} label="Compare" onPress={compare} style={st.tool} />
-              <IconBtn icon="share-social-outline" label="Share" onPress={() => shareText(`${p.name}, ${p.area}, ${p.city}: ${configTxt(p)}, ${priceRange(p)}. Ref ${propRef(p)}. nivaasmatch://properties/${p.id}`)} style={st.tool} />
+              <IconBtn icon="share-social-outline" label="Share" onPress={() => shareText(`${p.name}, ${p.area}, ${p.city}: ${configTxt(p)}, ${priceRange(p)}. Ref ${propRef(p)}. ${COMPANY.site}/properties/${p.id}`)} style={st.tool} />
             </View>
           </View>
         </View>

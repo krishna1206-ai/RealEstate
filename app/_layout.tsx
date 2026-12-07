@@ -22,7 +22,7 @@ import { C, F } from '../src/theme';
 //   /about-us, /contact-us    Company pages
 //   /login, /register         Sign in and create account
 //   /agent-desk               Leads, enquiries and site visits for agents
-// Deep links: nivaasmatch://properties/4, nivaasmatch://listings/villas ...
+// Deep links: indiaresidential://properties/4, indiaresidential://listings/villas ...
 export default function RootLayout() {
   const [loaded] = useFonts({ Roboto_400Regular, Roboto_500Medium, Roboto_700Bold });
   if (!loaded) {

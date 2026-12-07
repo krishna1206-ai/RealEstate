@@ -1,4 +1,4 @@
-# Nivaas Match: real estate app (Android, iOS and web)
+# India Residential: real estate app (Android, iOS and web)
 
 A residential property app where customers post their requirement (city, areas, budget, BHK, size, possession, amenities) and every listing is scored against it. Built with React Native, Expo and Expo Router, so one codebase runs on Android, iOS and the web.
 
@@ -14,7 +14,7 @@ Expo Go must support the project's Expo SDK version (see `package.json`).
 
 ## Pages and routes
 
-Routes follow website-style paths, and work as deep links (`nivaasmatch://properties/5`).
+Routes follow website-style paths, and work as deep links (`indiaresidential://properties/5`; live web version: https://realestate-inky-delta.vercel.app).
 
 | Route | Page |
 |---|---|

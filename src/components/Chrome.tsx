@@ -81,7 +81,7 @@ export function Footer() {
       <View style={st.fIn}>
         <View style={st.fCol}>
           <Logo light />
-          <Text style={st.fTag}>{COMPANY.tagline}, matched to your requirement.</Text>
+          <Text style={st.fTag}>{COMPANY.tagline}.</Text>
         </View>
         <View style={st.fCol}>
           <Text style={st.fHead}>Company</Text>

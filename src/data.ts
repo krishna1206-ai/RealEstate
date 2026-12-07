@@ -183,11 +183,12 @@ export const START_REQ: Requirement = {
 
 // Sample company details: replace with the client's real ones.
 export const COMPANY = {
-  name: 'Nivaas Match',
-  tagline: 'Buy apartments, villas, plots and independent homes',
+  name: 'India Residential',
+  site: 'https://realestate-inky-delta.vercel.app',
+  tagline: 'Your one-stop shop for buying, selling and managing your Indian property',
   phone: '+91 44 5555 0100',
   whatsapp: '914455550100',
-  email: 'hello@nivaasmatch.example',
+  email: 'info@indiaresidential.example',
   offices: [
     { city: 'Chennai', address: 'First Floor, Sample Towers, Adambakkam, Chennai 600088' },
     { city: 'Coimbatore', address: 'Sample Complex, Sathy Main Road, Saravanampatty, Coimbatore 641035' },
