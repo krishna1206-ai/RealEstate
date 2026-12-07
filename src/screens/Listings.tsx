@@ -4,8 +4,9 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Footer } from '../components/Chrome';
 import PropertyCard from '../components/PropertyCard';
 import { Btn, Empty, Grid, Page, Select, Wrap } from '../components/ui';
-import { areasOf, BUDGETS, catBySlug, CATS, CITIES } from '../data';
-import { fromPrice } from '../match';
+import ListStatus from '../components/ListStatus';
+import { BUDGETS, catBySlug, CATS } from '../data';
+import { fromPrice, inArea, inCity } from '../match';
 import { useStore } from '../store';
 import { C, F } from '../theme';
 
@@ -25,7 +26,7 @@ export interface ListingParams { category?: string; city?: string; area?: string
 
 export default function Listings({ params, inTab }: { params: ListingParams; inTab?: boolean }) {
   const router = useRouter();
-  const { props, state } = useStore();
+  const { props, state, cities, areasIn } = useStore();
   const [cat, setCat] = useState(params.category ?? 'residential');
   const [city, setCity] = useState(params.city ?? '');
   const [area, setArea] = useState(params.area ?? '');
@@ -46,15 +47,15 @@ export default function Listings({ params, inTab }: { params: ListingParams; inT
     const t = q.toLowerCase().trim();
     const [lo, hi] = budget ? budget.split('-').map(n => +n * 1e5) : [0, 0];
     const out = props.filter(p =>
-      (!c.type || p.type === c.type) && (!city || p.city === city) && (!area || p.area === area) &&
+      (!c.type || p.type === c.type) && (!city || inCity(p, city)) && (!area || inArea(p, area)) &&
       (!listing || p.listing === listing) &&
-      (!budget || p.configs.some(x => x.price >= lo && (!hi || x.price <= hi))) &&
-      (!t || `${p.name} ${p.area} ${p.city} ${p.builder}`.toLowerCase().includes(t)));
+      (!budget || p.configs.some(x => x.price && x.price >= lo && (!hi || x.price <= hi))) &&
+      (!t || `${p.name} ${p.area} ${p.city} ${p.state} ${p.builder} ir${p.id}`.toLowerCase().includes(t)));
     const by: Record<string, (a: typeof out[0], b: typeof out[0]) => number> = {
       default: (a, b) => Number(b.featured) - Number(a.featured) || b.added.localeCompare(a.added),
       new: (a, b) => b.added.localeCompare(a.added),
       old: (a, b) => a.added.localeCompare(b.added),
-      plh: (a, b) => fromPrice(a) - fromPrice(b),
+      plh: (a, b) => (fromPrice(a) || Infinity) - (fromPrice(b) || Infinity),
       phl: (a, b) => fromPrice(b) - fromPrice(a),
       size: (a, b) => Math.max(...b.configs.map(x => x.sqft)) - Math.max(...a.configs.map(x => x.sqft)),
       beds: (a, b) => Math.max(...b.configs.map(x => x.bhk)) - Math.max(...a.configs.map(x => x.bhk)),
@@ -85,10 +86,10 @@ export default function Listings({ params, inTab }: { params: ListingParams; inT
         </View>
 
         <View style={st.filters}>
-          <TextInput value={q} onChangeText={setQ} placeholder="Search project, area or builder" placeholderTextColor={C.mute} style={st.search} />
+          <TextInput value={q} onChangeText={setQ} placeholder="Search project, place or ref no." placeholderTextColor={C.mute} style={st.search} />
           <Select value={listing} onChange={setListing} options={TYPES} />
-          <Select value={city} onChange={v => { setCity(v); setArea(''); }} options={[{ v: '', label: 'All cities' }, ...Object.keys(CITIES).map(x => ({ v: x, label: x }))]} />
-          <Select value={area} onChange={setArea} options={[{ v: '', label: 'All areas' }, ...(city ? areasOf(city) : Object.keys(CITIES).flatMap(areasOf)).map(x => ({ v: x, label: x }))]} />
+          <Select value={city} onChange={v => { setCity(v); setArea(''); }} options={[{ v: '', label: 'All cities' }, ...cities.map(x => ({ v: x.name, label: `${x.name} (${x.n})` }))]} />
+          <Select value={area} onChange={setArea} options={[{ v: '', label: city ? 'All areas' : 'Pick a city first' }, ...(city ? areasIn(city) : []).map(x => ({ v: x, label: x }))]} />
           <Select value={budget} onChange={setBudget} options={BUDGETS} />
           <Select value={sort} onChange={setSort} options={SORTS} />
         </View>
@@ -100,10 +101,11 @@ export default function Listings({ params, inTab }: { params: ListingParams; inT
           <Pressable onPress={clear} style={{ marginLeft: 'auto' }}><Text style={st.link}>Clear filters</Text></Pressable>
         </View>
 
+        <ListStatus />
         {list.length ? (
           <Grid>{list.slice(0, shown).map(p => <PropertyCard key={p.id} p={p} />)}</Grid>
         ) : (
-          <Empty>No listings fit these filters. Clear a filter, or post your requirement and we will call you when one is listed.</Empty>
+          <Empty>{props.length ? 'No listings fit these filters. Clear a filter, or post your requirement and we will call you when one is listed.' : 'Listings will appear here once they load.'}</Empty>
         )}
         {shown < list.length && (
           <Btn title={`Load more listings (${list.length - shown} more)`} kind="outline" onPress={() => setShown(n => n + PAGE)} style={{ alignSelf: 'center', marginTop: 24 }} />

@@ -5,7 +5,9 @@ import { Image, ImageBackground, Pressable, StyleSheet, Text, useWindowDimension
 import { Footer } from '../../src/components/Chrome';
 import PropertyCard from '../../src/components/PropertyCard';
 import { Btn, Grid, Page, Select, Title, Wrap } from '../../src/components/ui';
-import { areasOf, BUDGETS, CATS, CITIES, photoUri } from '../../src/data';
+import ListStatus from '../../src/components/ListStatus';
+import { BUDGETS, CATS, photoUri } from '../../src/data';
+import { inCity } from '../../src/match';
 import { useStore } from '../../src/store';
 import { C, F } from '../../src/theme';
 
@@ -18,17 +20,20 @@ const STEPS = [
 export default function Home() {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { props } = useStore();
+  const { props, cities, areasIn } = useStore();
   const [cat, setCat] = useState('residential');
   const [city, setCity] = useState('Chennai');
   const [area, setArea] = useState('');
   const [budget, setBudget] = useState('');
   const wide = width >= 760;
 
-  const featured = props.filter(p => p.featured).slice(0, 6);
-  const launches = props.filter(p => p.listing === 'New Booking' && !featured.includes(p)).sort((a, b) => b.added.localeCompare(a.added)).slice(0, 3);
-  const plots = props.filter(p => p.type === 'Plot' && p.city === 'Chennai').slice(0, 3);
-  const builders = [...new Set(props.map(p => p.builder).filter(b => b !== 'Owner listing'))];
+  const open = props.filter(p => p.tag !== 'Sold'); // newest first
+  const featured = open.filter(p => p.featured).slice(0, 6);
+  const launches = open.filter(p => p.listing === 'New Booking' && p.type !== 'Plot' && !featured.includes(p)).slice(0, 6);
+  const plots = open.filter(p => p.type === 'Plot' && inCity(p, 'Chennai') && !featured.includes(p)).slice(0, 3);
+  const builders = [...new Set(props.map(p => p.builder).filter(Boolean))].slice(0, 24);
+  const top = cities.slice(0, 4);
+  const cityOpts = cities.slice(0, 40).map(c => ({ v: c.name, label: c.name }));
   const search = () => router.push({ pathname: '/listings/[category]', params: { category: cat, city, area, budget } });
   const count = (type: string | null) => props.filter(p => !type || p.type === type).length;
 
@@ -38,11 +43,11 @@ export default function Home() {
         <View style={st.heroShade} />
         <Wrap style={{ paddingVertical: wide ? 64 : 32 }}>
           <Text style={[st.h1, wide && { fontSize: 44, lineHeight: 50 }]}>Apartments, villas, plots and independent homes for sale</Text>
-          <Text style={st.lead}>New bookings and resales across Chennai and Coimbatore, matched to your requirement.</Text>
+          <Text style={st.lead}>New bookings and resales{top.length ? ` in ${top.slice(0, 3).map(c => c.name).join(', ')} and more` : ''}, matched to your requirement.</Text>
           <View style={[st.search, wide && { flexDirection: 'row', alignItems: 'flex-end' }]}>
             <Select label="Category" value={cat} onChange={setCat} options={CATS.map(c => ({ v: c.slug, label: c.label }))} />
-            <Select label="City" value={city} onChange={v => { setCity(v); setArea(''); }} options={Object.keys(CITIES).map(c => ({ v: c, label: c }))} />
-            <Select label="Area" value={area} onChange={setArea} options={[{ v: '', label: 'All areas' }, ...areasOf(city).map(a => ({ v: a, label: a }))]} />
+            <Select label="City" value={city} onChange={v => { setCity(v); setArea(''); }} options={cityOpts.length ? cityOpts : [{ v: 'Chennai', label: 'Chennai' }]} />
+            <Select label="Area" value={area} onChange={setArea} options={[{ v: '', label: 'All areas' }, ...areasIn(city).map(a => ({ v: a, label: a }))]} />
             <Select label="Budget" value={budget} onChange={setBudget} options={BUDGETS} />
             <Btn title="Search" icon="search" onPress={search} style={{ minWidth: 130, marginTop: wide ? 0 : 16 }} />
           </View>
@@ -53,6 +58,7 @@ export default function Home() {
       </ImageBackground>
 
       <Wrap style={st.sec}>
+        <ListStatus />
         <Title sub="Pick a type of home to see every listing.">Browse by category</Title>
         <Grid min={240} gap={14}>
           {CATS.slice(1).map(c => (
@@ -67,19 +73,19 @@ export default function Home() {
       </Wrap>
 
       <Wrap style={st.sec}>
-        <Title sub="Hand-picked projects open for booking." action="View all" onAction={() => router.push('/listings/residential')}>Featured properties</Title>
-        <Grid>{featured.map(p => <PropertyCard key={p.id} p={p} />)}</Grid>
+        <Title sub="Hot offers from our listings." action="View all" onAction={() => router.push('/listings/residential')}>Featured properties</Title>
+        <Grid>{(featured.length ? featured : open.slice(0, 6)).map(p => <PropertyCard key={p.id} p={p} />)}</Grid>
       </Wrap>
 
       <View style={st.band}>
         <Wrap>
-          <Title sub="The newest projects to open bookings.">Latest property launches</Title>
+          <Title sub="The newest homes to open bookings.">Latest property launches</Title>
           <Grid>{launches.map(p => <PropertyCard key={p.id} p={p} />)}</Grid>
         </Wrap>
       </View>
 
       <Wrap style={st.sec}>
-        <Title sub="DTCP-approved layouts with clear titles." action="All plots" onAction={() => router.push({ pathname: '/listings/[category]', params: { category: 'plots-for-sale', city: 'Chennai' } })}>
+        <Title sub="The newest plotted layouts around Chennai." action="All plots" onAction={() => router.push({ pathname: '/listings/[category]', params: { category: 'plots-for-sale', city: 'Chennai' } })}>
           Residential land and plots for sale in Chennai
         </Title>
         <Grid>{plots.map(p => <PropertyCard key={p.id} p={p} />)}</Grid>
@@ -101,21 +107,23 @@ export default function Home() {
         </Wrap>
       </View>
 
-      <Wrap style={st.sec}>
-        <Title sub="Developers with projects on our books.">Our builder partners</Title>
-        <View style={st.partners}>
-          {builders.map(b => <Text key={b} style={st.partner}>{b}</Text>)}
-        </View>
-      </Wrap>
+      {builders.length >= 3 && (
+        <Wrap style={st.sec}>
+          <Title sub="Developers and agents with listings on our books.">Our builder partners</Title>
+          <View style={st.partners}>
+            {builders.map(b => <Text key={b} style={st.partner}>{b}</Text>)}
+          </View>
+        </Wrap>
+      )}
 
       <Wrap style={st.sec}>
         <Title>Popular locations</Title>
-        {Object.keys(CITIES).map(c => (
+        {top.map(({ name: c }) => (
           <View key={c} style={{ marginBottom: 14 }}>
             <Text style={st.cityHead}>{c}</Text>
             <View style={st.locs}>
-              {areasOf(c).map(a => (
-                <Pressable key={a} onPress={() => router.push({ pathname: '/listings/[category]', params: { category: 'residential', city: c, area: a } })} accessibilityRole="link">
+              {(areasIn(c).length ? areasIn(c).slice(0, 10) : [c]).map(a => (
+                <Pressable key={a} onPress={() => router.push({ pathname: '/listings/[category]', params: a === c ? { category: 'residential', city: c } : { category: 'residential', city: c, area: a } })} accessibilityRole="link">
                   <Text style={st.loc}>Homes and plots in {a}</Text>
                 </Pressable>
               ))}

@@ -1,9 +1,10 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Photo from '../src/components/Photo';
 import { Btn, Empty, Page, Wrap } from '../src/components/ui';
-import { AM, photoUri, Property } from '../src/data';
-import { bathsRange, bedsRange, configTxt, inr, priceRange, sizeRange, statusTxt } from '../src/match';
+import { AM, hasAmen, Property, stockPhoto } from '../src/data';
+import { bathsRange, bedsRange, configTxt, inr, placeTxt, priceRange, sizeRange, statusTxt } from '../src/match';
 import { useStore } from '../src/store';
 import { C, F } from '../src/theme';
 
@@ -27,16 +28,17 @@ export default function Compare() {
 
   const rows: [string, (p: Property) => string][] = [
     ['Price', priceRange],
-    ['Rate from', p => `₹${inr(Math.min(...p.configs.map(c => c.price / c.sqft)))} / ft²`],
+    ['Rate', p => (p.rate ? `₹${inr(p.rate)} / ft²` : p.configs[0].price && p.configs[0].sqft ? `₹${inr(p.configs[0].price / p.configs[0].sqft)} / ft²` : '–')],
     ['Category', p => p.type],
     ['Configuration', configTxt],
     ['Bedrooms', p => bedsRange(p) || '–'],
     ['Bathrooms', p => bathsRange(p) || '–'],
-    ['Size', sizeRange],
-    ['Location', p => `${p.area}, ${p.city}`],
+    ['Size', p => sizeRange(p) || '–'],
+    ['Location', placeTxt],
     ['Status', statusTxt],
     ['Listing type', p => p.listing],
-    ['Builder', p => p.builder],
+    ['Agent', p => p.builder || '–'],
+    ['Ref', p => `IR${p.id}`],
   ];
 
   return (
@@ -52,7 +54,7 @@ export default function Compare() {
               <View style={st.lab} />
               {list.map(p => (
                 <View key={p.id} style={st.cell}>
-                  <Image source={{ uri: photoUri(p.photos[0], 500) }} style={st.img} />
+                  <Photo uri={p.img} fallback={[p.imgAlt, stockPhoto(p.type)]} style={st.img} />
                   <Pressable onPress={() => router.push(`/properties/${p.id}`)}><Text style={st.name}>{p.name}</Text></Pressable>
                   <Pressable onPress={() => toggleCompare(p.id)}><Text style={st.link}>Remove</Text></Pressable>
                 </View>
@@ -68,7 +70,7 @@ export default function Compare() {
               <View key={k} style={[st.tr, (i + rows.length) % 2 === 0 && { backgroundColor: C.soft }]}>
                 <Text style={[st.lab, st.labTxt]}>{a.label}</Text>
                 {list.map(p => (
-                  <Text key={p.id} style={[st.cell, st.val, { color: p.amen.includes(k) ? C.ok : C.mute, fontFamily: F.b }]}>{p.amen.includes(k) ? '✓' : '×'}</Text>
+                  <Text key={p.id} style={[st.cell, st.val, { color: hasAmen(p, k) ? C.ok : C.mute, fontFamily: F.b }]}>{hasAmen(p, k) ? '✓' : '–'}</Text>
                 ))}
               </View>
             ))}

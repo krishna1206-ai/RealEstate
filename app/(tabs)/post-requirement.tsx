@@ -4,9 +4,11 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { Footer } from '../../src/components/Chrome';
 import PropertyCard from '../../src/components/PropertyCard';
 import { Btn, Chip, Chips, Empty, Field, Grid, Label, Note, Panel, Seg, Select, Wrap } from '../../src/components/ui';
-import { AM, areasOf, Cat, CITIES, ListingType, START_REQ } from '../../src/data';
-import { scoreAll } from '../../src/match';
-import { notify } from '../../src/notify';
+import ListStatus from '../../src/components/ListStatus';
+import { whatsappUs } from '../../src/contact';
+import { AM, Cat, ListingType, START_REQ } from '../../src/data';
+import { budgetTxt, needTxt, scoreAll } from '../../src/match';
+import { ask, notify } from '../../src/notify';
 import { useStore } from '../../src/store';
 import { C, F } from '../../src/theme';
 
@@ -16,7 +18,11 @@ const toggle = (arr: string[], v: string) => (arr.includes(v) ? arr.filter(x => 
 export default function PostRequirement() {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { draft: r, patchDraft, setDraft, saveReq, props } = useStore();
+  const { draft: r, patchDraft, setDraft, saveReq, props, cities, areasIn } = useStore();
+  const [busy, setBusy] = useState(false);
+  const [shown, setShown] = useState(12);
+  const areas = useMemo(() => [...new Set([...r.areas, ...areasIn(r.city).slice(0, 30)])], [r.areas, r.city, areasIn]);
+  const cityOpts = cities.some(c => c.name === r.city) ? cities : [{ name: r.city, n: 0 }, ...cities];
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [resultsY, setResultsY] = useState(0);
   const wide = width >= 980;
@@ -24,14 +30,27 @@ export default function PostRequirement() {
   const results = useMemo(() => scoreAll(r, props), [r, props]);
   const strong = results.filter(x => x.m.s >= 80).length;
 
-  const save = () => {
+  const save = async () => {
     if (!r.name.trim() || r.phone.replace(/\D/g, '').length < 10) {
       notify('Add your details', 'Enter your name and a 10-digit mobile number so an advisor can reach you.');
       return;
     }
-    saveReq(r);
-    const n = scoreAll(r, props, 60).length;
-    notify('Requirement saved', `${n} ${n === 1 ? 'home fits' : 'homes fit'} it right now. We will call you when a new listing matches.`);
+    const top = scoreAll(r, props, 60);
+    const n = top.length;
+    setBusy(true);
+    try {
+      const res = await saveReq(r, top.map(x => x.p.id));
+      if (res === 'sent') {
+        notify('Requirement sent', `${n} ${n === 1 ? 'home fits' : 'homes fit'} it right now. An advisor will call you, and again when a new listing matches.`);
+      } else {
+        ask('Saved on this phone', 'We could not send it to our team just now, so the app will send it automatically later. You can also send it to an advisor on WhatsApp now.', 'Send on WhatsApp',
+          () => whatsappUs(`Hi, I am ${r.name.trim()} (${r.phone.trim()}). I am looking for a ${needTxt(r)}, budget ${budgetTxt(r)}.`));
+      }
+    } catch (e) {
+      notify('Could not send', e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const form = (
@@ -41,12 +60,12 @@ export default function PostRequirement() {
         <Pressable onPress={() => setDraft({ ...START_REQ, name: r.name, phone: r.phone })} hitSlop={8}><Text style={st.link}>Reset</Text></Pressable>
       </View>
       <View style={st.row}>
-        <Select label="City" value={r.city} onChange={v => patchDraft({ city: v, areas: [] })} options={Object.keys(CITIES).map(c => ({ v: c, label: c }))} />
+        <Select label="City" value={r.city} onChange={v => patchDraft({ city: v, areas: [] })} options={cityOpts.map(c => ({ v: c.name, label: c.n ? `${c.name} (${c.n})` : c.name }))} />
         <Select<'Any' | Cat> label="Category" value={r.type} onChange={v => patchDraft({ type: v, bhk: v === 'Plot' ? '' : r.bhk })}
           options={[{ v: 'Any', label: 'Any' }, { v: 'Apartment', label: 'Apartment' }, { v: 'Independent House', label: 'Independent house' }, { v: 'Villa', label: 'Villa' }, { v: 'Plot', label: 'Land / plot' }]} />
       </View>
       <Label unit="(leave empty for any)">Preferred areas</Label>
-      <Chips>{areasOf(r.city).map(a => <Chip key={a} label={a} on={r.areas.includes(a)} onPress={() => patchDraft({ areas: toggle(r.areas, a) })} />)}</Chips>
+      <Chips>{areas.map(a => <Chip key={a} label={a} on={r.areas.includes(a)} onPress={() => patchDraft({ areas: toggle(r.areas, a) })} />)}</Chips>
       <View style={st.row}>
         <Field label="Budget from" unit="₹ lakh" keyboardType="number-pad" value={r.min ? String(r.min) : ''} onChangeText={t => patchDraft({ min: num(t) })} />
         <Field label="Budget up to" unit="₹ lakh" keyboardType="number-pad" value={r.max ? String(r.max) : ''} onChangeText={t => patchDraft({ max: num(t) })} />
@@ -70,8 +89,8 @@ export default function PostRequirement() {
         <Field label="Your name" value={r.name} onChangeText={t => patchDraft({ name: t })} autoComplete="name" textContentType="name" />
         <Field label="Mobile" value={r.phone} onChangeText={t => patchDraft({ phone: t })} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
       </View>
-      <Btn title="Save requirement & get alerts" onPress={save} style={{ marginTop: 18 }} />
-      <Note>Saved requirements go to our advisors, who call you when a new listing matches.</Note>
+      <Btn title={busy ? 'Sending…' : 'Save requirement & get alerts'} onPress={save} disabled={busy} style={{ marginTop: 18 }} />
+      <Note>Your requirement goes to our advisors, who call you when a listing matches. Many listings show the price on request; an advisor will confirm it.</Note>
     </Panel>
   );
 
@@ -79,8 +98,12 @@ export default function PostRequirement() {
     <View onLayout={e => setResultsY(e.nativeEvent.layout.y)}>
       <Text style={[st.h2, { marginBottom: 4 }]}>Matching homes</Text>
       <Text style={st.sub}>Sorted by how well they fit. Each home is scored on area, budget, bedrooms, type, size, possession and amenities.</Text>
+      <ListStatus />
       {results.length
-        ? <Grid min={wide ? 320 : 300}>{results.map(x => <PropertyCard key={x.p.id} p={x.p} m={x.m} />)}</Grid>
+        ? <>
+          <Grid min={wide ? 320 : 300}>{results.slice(0, shown).map(x => <PropertyCard key={x.p.id} p={x.p} m={x.m} />)}</Grid>
+          {shown < results.length && <Btn title={`Show more matches (${results.length - shown} more)`} kind="outline" onPress={() => setShown(n => n + 12)} style={{ alignSelf: 'center', marginTop: 20 }} />}
+        </>
         : <Empty>No listings in {r.city} come close yet. Widen the budget or areas, or save this requirement and we will call you when one is listed.</Empty>}
     </View>
   );

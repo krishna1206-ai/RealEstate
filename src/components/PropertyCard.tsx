@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { photoUri, Property } from '../data';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Property, stockPhoto } from '../data';
 import { callUs, whatsappUs } from '../contact';
-import { bathsRange, bedsRange, configTxt, Match, priceRange, Reason, sizeRange } from '../match';
+import { bathsRange, bedsRange, configTxt, Match, placeTxt, priceRange, Reason, sizeRange } from '../match';
+import Photo from './Photo';
 import { notify } from '../notify';
 import { useStore } from '../store';
 import { C, F } from '../theme';
@@ -50,11 +51,12 @@ export default function PropertyCard({ p, m }: { p: Property; m?: Match | null }
 
   return (
     <View style={st.card}>
-      <Pressable onPress={open} accessibilityRole="link" accessibilityLabel={`${p.name}, ${p.area}`}>
+      <Pressable onPress={open} accessibilityRole="link" accessibilityLabel={`${p.name}, ${placeTxt(p)}`}>
         <View style={st.pic}>
-          <Image source={{ uri: photoUri(p.photos[0], 700) }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          <Photo uri={p.img} fallback={[p.imgAlt, stockPhoto(p.type)]} style={StyleSheet.absoluteFill} resizeMode="cover" />
           <View style={st.badges}>
             {p.featured && <Badge label="Featured" />}
+            {p.tag && !p.featured ? <Badge label={p.tag} /> : null}
             <Badge label={p.listing} color={C.dark} />
           </View>
           <View style={st.tools}>
@@ -67,10 +69,10 @@ export default function PropertyCard({ p, m }: { p: Property; m?: Match | null }
           </View>
         </View>
         <View style={st.body}>
-          <Text style={st.name} numberOfLines={1}>{p.name}</Text>
+          <Text style={st.name} numberOfLines={2}>{p.name}</Text>
           <View style={st.locRow}>
             <Ionicons name="location-outline" size={15} color={C.red} />
-            <Text style={st.loc} numberOfLines={1}>{p.area}, {p.city} {p.pin}</Text>
+            <Text style={st.loc} numberOfLines={1}>{placeTxt(p)}{p.pin ? ` ${p.pin}` : ''}</Text>
           </View>
           <Text style={st.conf} numberOfLines={1}>{configTxt(p)}</Text>
           <View style={st.specs}>
@@ -82,11 +84,11 @@ export default function PropertyCard({ p, m }: { p: Property; m?: Match | null }
         </View>
       </Pressable>
       <View style={st.foot}>
-        <Text style={st.builder} numberOfLines={1}>{p.builder}</Text>
+        <Text style={st.builder} numberOfLines={1}>{p.builder || `Ref IR${p.id}`}</Text>
         <View style={{ flexDirection: 'row', gap: 6 }}>
           <Pressable onPress={callUs} style={st.act} accessibilityLabel="Call"><Ionicons name="call-outline" size={17} color={C.ink} /></Pressable>
           <Pressable onPress={() => router.push(`/enquiry/${p.id}`)} style={st.act} accessibilityLabel="Email enquiry"><Ionicons name="mail-outline" size={17} color={C.ink} /></Pressable>
-          <Pressable onPress={() => whatsappUs(`Hi, I'm interested in ${p.name}, ${p.area} (${priceRange(p)}).`)} style={st.act} accessibilityLabel="WhatsApp">
+          <Pressable onPress={() => whatsappUs(`Hi, I'm interested in ${p.name} (ref IR${p.id}). ${p.link}`.trim())} style={st.act} accessibilityLabel="WhatsApp">
             <Ionicons name="logo-whatsapp" size={17} color={C.ok} />
           </Pressable>
           <Pressable onPress={open} style={[st.act, st.details]} accessibilityRole="link"><Text style={st.detailsTxt}>Details</Text></Pressable>

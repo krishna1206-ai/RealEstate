@@ -1,11 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useRef, useState } from 'react';
 import { Image, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { photoUri } from '../data';
 import { C, F } from '../theme';
 
 /** Swipeable photo gallery with arrows (for mouse users) and a counter. */
-export default function Gallery({ photos, height = 340 }: { photos: (number | string)[]; height?: number }) {
+export default function Gallery({ photos, height = 340 }: { photos: string[]; height?: number }) {
   const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [w, setW] = useState(0);
   const [i, setI] = useState(0);
@@ -20,7 +19,7 @@ export default function Gallery({ photos, height = 340 }: { photos: (number | st
     <View style={{ height, backgroundColor: C.soft }} onLayout={e => setW(e.nativeEvent.layout.width)}>
       {w > 0 && (
         <ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={onEnd} onScrollEndDrag={onEnd} scrollEventThrottle={16}>
-          {photos.map((ph, k) => <Image key={k} source={{ uri: photoUri(ph, 1400) }} style={{ width: w, height }} resizeMode="cover" accessibilityLabel={`Photo ${k + 1}`} />)}
+          {photos.map((ph, k) => <Image key={k} source={{ uri: ph }} style={{ width: w, height }} resizeMode="cover" accessibilityLabel={`Photo ${k + 1}`} />)}
         </ScrollView>
       )}
       {photos.length > 1 && (

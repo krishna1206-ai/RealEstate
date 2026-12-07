@@ -1,17 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Footer } from '../../src/components/Chrome';
 import Emi from '../../src/components/Emi';
 import Gallery from '../../src/components/Gallery';
 import PropertyCard, { matchColor, Reasons } from '../../src/components/PropertyCard';
 import { Badge, Btn, Chip, ChipRow, Chips, Empty, Field, Grid, IconBtn, Label, Note, Page, Panel, Wrap } from '../../src/components/ui';
-import { callUs, openMaps, shareText, whatsappUs } from '../../src/contact';
-import { AM, COMPANY, Property } from '../../src/data';
+import { callUs, openMaps, openUrl, shareText, whatsappUs } from '../../src/contact';
+import { amenIcon, COMPANY, Property } from '../../src/data';
 import {
-  baths, bathsRange, bedsRange, bhkTxt, configTxt, fromPrice, inr, match, money, nextDays, priceRange, propRef, sizeRange, statusTxt,
+  baths, bathsRange, bedsRange, bhkTxt, configTxt, fromPrice, inCity, inr, match, money, nextDays, placeTxt, priceRange, propRef, sizeRange, statusTxt,
 } from '../../src/match';
+import { deliver } from '../../src/deliver';
 import { notify } from '../../src/notify';
 import { useStore } from '../../src/store';
 import { C, F } from '../../src/theme';
@@ -19,12 +20,7 @@ import { C, F } from '../../src/theme';
 const TIMES = ['10:00 AM', '11:00 AM', '12:00 PM', '2:00 PM', '3:00 PM', '4:00 PM', '5:00 PM', '6:00 PM'];
 
 const overview = (p: Property) =>
-  p.desc ||
-  `${p.name} by ${p.builder} offers ${configTxt(p)} in ${p.area}, ${p.city}, priced ${priceRange(p)}. ` +
-  (p.type === 'Plot'
-    ? 'The layout has clear titles, wide internal roads and is ready for registration. '
-    : `Homes range from ${sizeRange(p)} of carpet area with ${p.listing === 'Resale' ? 'immediate occupancy' : 'flexible payment plans for early bookings'}. `) +
-  `${statusTxt(p)}. Amenities include ${[...p.amen].slice(0, 4).map(k => AM[k].label.toLowerCase()).join(', ')}.`;
+  p.desc || `${p.name}: ${configTxt(p)} in ${placeTxt(p)}. ${priceRange(p)}. Call us for the brochure, price list and site visit.`;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -39,8 +35,15 @@ export default function PropertyDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { byId, draft, state, toggleFav, toggleCompare, addEnq, props, user } = useStore();
+  const { byId, draft, state, toggleFav, toggleCompare, addEnq, props, user, loadDetail, loading } = useStore();
   const p = byId(Number(id));
+  const [fetching, setFetching] = useState(true);
+  useEffect(() => {
+    let live = true;
+    setFetching(true);
+    loadDetail(Number(id)).finally(() => live && setFetching(false));
+    return () => { live = false; };
+  }, [id, loadDetail]);
   const days = nextDays(7);
   const [day, setDay] = useState(days[0]);
   const [time, setTime] = useState(TIMES[1]);
@@ -49,6 +52,14 @@ export default function PropertyDetail() {
   const [email, setEmail] = useState(user?.email ?? '');
   const [msg, setMsg] = useState('');
 
+  if (!p && (fetching || loading)) {
+    return (
+      <Page>
+        <Stack.Screen options={{ title: 'Loading…' }} />
+        <Wrap style={{ paddingTop: 40, alignItems: 'center' }}><ActivityIndicator color={C.red} size="large" /></Wrap>
+      </Page>
+    );
+  }
   if (!p) {
     return (
       <Page>
@@ -65,18 +76,23 @@ export default function PropertyDetail() {
   const m = match(draft, p);
   const fav = state.favs.includes(p.id);
   const cmp = state.compare.includes(p.id);
-  const similar = props.filter(x => x.id !== p.id && x.city === p.city && x.type === p.type).slice(0, 3);
-  const pitch = `I'm interested in ${p.name}, ${p.area} (${configTxt(p)}, ${priceRange(p)}). Ref ${propRef(p)}.`;
+  const similar = props.filter(x => x.id !== p.id && x.type === p.type && x.tag !== 'Sold' && (p.city ? inCity(x, p.city) : x.state === p.state)).slice(0, 3);
+  const pitch = `I'm interested in ${p.name} (ref ${propRef(p)}).`;
+  const priced = p.configs.some(c => c.price);
+  const photos = p.photos.length ? p.photos : [p.img];
+  const where = [p.address, p.area, p.city, p.state, p.pin].filter(Boolean).join(', ');
   const facts: [string, string][] = [
     ['Property ID', propRef(p)],
     ['Category', p.type],
     ['Listing type', p.listing],
-    ['Price', priceRange(p)],
-    ...(p.type === 'Plot' ? [] : ([['Bedrooms', bedsRange(p)], ['Bathrooms', bathsRange(p)]] as [string, string][])),
-    [p.type === 'Plot' ? 'Plot size' : 'Carpet area', sizeRange(p)],
+    ['Price', (p.priceNote ? p.priceNote + ' ' : '') + priceRange(p)],
+    ['Bedrooms', bedsRange(p)],
+    ['Bathrooms', bathsRange(p)],
+    [p.type === 'Plot' ? 'Plot size' : 'Built-up area', sizeRange(p)],
     ['Status', statusTxt(p)],
-    ['Builder', p.builder],
-  ];
+    ['Agent', p.builder],
+    ['Listed on', p.added],
+  ].filter(([, v]) => v) as [string, string][];
 
   const valid = () => {
     if (!name.trim() || phone.replace(/\D/g, '').length < 10) {
@@ -87,14 +103,15 @@ export default function PropertyDetail() {
   };
   const book = () => {
     if (!valid()) return;
-    addEnq({ kind: 'Site visit', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: p.id, day, time });
-    notify('Site visit requested', `${day} at ${time}. Our advisor will call to confirm.`);
+    deliver(() => addEnq({ kind: 'Site visit', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: p.id, day, time }),
+      ['Site visit requested', `${day} at ${time}. Our advisor will call to confirm.`], `Hi, I would like to visit ${p.name} (ref ${propRef(p)}) on ${day} at ${time}. ${name.trim()}, ${phone.trim()}`);
   };
   const send = () => {
     if (!valid()) return;
-    addEnq({ kind: 'Enquiry', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: p.id, msg: msg.trim() || pitch });
+    const text = msg.trim() || pitch;
+    deliver(() => addEnq({ kind: 'Enquiry', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: p.id, msg: text }),
+      ['Message sent', 'An advisor will get back to you shortly.'], `${text} ${name.trim()}, ${phone.trim()}`);
     setMsg('');
-    notify('Message sent', 'The agent will get back to you shortly.');
   };
   const compare = () => {
     const r = toggleCompare(p.id);
@@ -121,27 +138,29 @@ export default function PropertyDetail() {
   return (
     <Page>
       <Stack.Screen options={{ title: p.name }} />
-      <Gallery photos={p.photos} height={wide ? 460 : 280} />
+      <Gallery photos={photos} height={wide ? 460 : 280} />
       <Wrap style={{ paddingTop: 20 }}>
         <View style={st.head}>
           <View style={{ flex: 1, minWidth: 260 }}>
             <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
               {p.featured && <Badge label="Featured" />}
+              {p.tag ? <Badge label={p.tag} /> : null}
               <Badge label={p.listing} color={C.dark} />
             </View>
             <Text style={st.h1}>{p.name}</Text>
             <View style={st.locRow}>
               <Ionicons name="location-outline" size={16} color={C.red} />
-              <Text style={st.loc}>{p.area}, {p.city} {p.pin}</Text>
+              <Text style={st.loc}>{placeTxt(p)}{p.pin ? ` ${p.pin}` : ''}</Text>
             </View>
           </View>
           <View style={{ alignItems: wide ? 'flex-end' : 'flex-start', gap: 10 }}>
             <Text style={st.price}>{priceRange(p)}</Text>
-            {p.type !== 'Plot' && <Text style={st.muted}>₹{inr(fromPrice(p) / Math.min(...p.configs.map(c => c.sqft)))} / ft² onwards</Text>}
+            {p.priceNote ? <Text style={st.muted}>{p.priceNote}</Text> : null}
+            {priced && p.configs[0].sqft ? <Text style={st.muted}>₹{inr(p.rate || fromPrice(p) / p.configs[0].sqft)} / ft²</Text> : null}
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <IconBtn icon={fav ? 'heart' : 'heart-outline'} on={fav} label="Favourite" onPress={() => toggleFav(p.id)} style={st.tool} />
               <IconBtn icon="git-compare-outline" on={cmp} label="Compare" onPress={compare} style={st.tool} />
-              <IconBtn icon="share-social-outline" label="Share" onPress={() => shareText(`${p.name}, ${p.area}, ${p.city}: ${configTxt(p)}, ${priceRange(p)}. Ref ${propRef(p)}. ${COMPANY.site}/properties/${p.id}`)} style={st.tool} />
+              <IconBtn icon="share-social-outline" label="Share" onPress={() => shareText(`${p.name}, ${placeTxt(p)}. ${priceRange(p)}. Ref ${propRef(p)}. ${COMPANY.site}/properties/${p.id}`)} style={st.tool} />
             </View>
           </View>
         </View>
@@ -153,12 +172,12 @@ export default function PropertyDetail() {
                 <Text style={[st.fitN, { color: matchColor(m.s) }]}>{m.s}%</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={st.h3}>Match with your requirement</Text>
-                  <Text style={st.muted}>Best fit: {bhkTxt(m.cfg)}, {inr(m.cfg.sqft)} ft², {money(m.cfg.price)}</Text>
+                  <Text style={st.muted}>{[m.cfg.bhk ? bhkTxt(m.cfg) : '', m.cfg.sqft ? `${inr(m.cfg.sqft)} ft²` : '', money(m.cfg.price)].filter(Boolean).join(', ')}</Text>
                   <Reasons items={m.w} />
                 </View>
               </View>
             ) : (
-              <Note>Post your requirement in {p.city} to see how well this home fits it.</Note>
+              <Note>Post your requirement{p.city ? ` in ${p.city}` : ''} to see how well this home fits it.</Note>
             )}
 
             <Section title="Property details">
@@ -172,7 +191,7 @@ export default function PropertyDetail() {
               </View>
             </Section>
 
-            <Section title="Price list">
+            {priced && p.configs.every(c => c.sqft) && <Section title="Price list">
               <View style={st.table}>
                 <View style={[st.tr, st.th]}>
                   <Text style={[st.td, st.thTxt]}>Type</Text>
@@ -192,27 +211,33 @@ export default function PropertyDetail() {
                 ))}
               </View>
               <Note>Prices exclude registration, stamp duty and GST where applicable.</Note>
+            </Section>}
+
+            <Section title="Overview">
+              <Text style={st.body}>{overview(p)}</Text>
+              {fetching && !p.desc ? <ActivityIndicator color={C.red} style={{ alignSelf: 'flex-start', marginTop: 8 }} /> : null}
+              {p.link ? <Btn title="View on indiaresidential.com" icon="open-outline" kind="outline" small onPress={() => openUrl(p.link)} style={{ alignSelf: 'flex-start', marginTop: 12 }} /> : null}
             </Section>
 
-            <Section title="Overview"><Text style={st.body}>{overview(p)}</Text></Section>
-
-            <Section title="Amenities">
-              <View style={st.amens}>
-                {[...p.amen].map(k => (
-                  <View key={k} style={st.amen}>
-                    <Ionicons name={AM[k].icon as React.ComponentProps<typeof Ionicons>['name']} size={18} color={C.red} />
-                    <Text style={st.amenTxt}>{AM[k].label}</Text>
-                  </View>
-                ))}
-              </View>
-            </Section>
+            {p.amen.length ? (
+              <Section title="Amenities">
+                <View style={st.amens}>
+                  {p.amen.map(k => (
+                    <View key={k} style={st.amen}>
+                      <Ionicons name={amenIcon(k) as React.ComponentProps<typeof Ionicons>['name']} size={18} color={C.red} />
+                      <Text style={st.amenTxt}>{k}</Text>
+                    </View>
+                  ))}
+                </View>
+              </Section>
+            ) : null}
 
             <Section title="Location">
-              <Text style={st.body}>{p.name}, {p.area}, {p.city} {p.pin}</Text>
-              <Btn title="Open in Google Maps" icon="map-outline" kind="outline" small onPress={() => openMaps(`${p.area}, ${p.city} ${p.pin}`)} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
+              <Text style={st.body}>{where || placeTxt(p)}</Text>
+              <Btn title="Open in Google Maps" icon="map-outline" kind="outline" small onPress={() => openMaps(where || p.name)} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
             </Section>
 
-            <Section title="EMI calculator"><Emi price={fromPrice(p)} /></Section>
+            {priced && <Section title="EMI calculator"><Emi price={fromPrice(p)} /></Section>}
 
             <Section title="Schedule a site visit">
               <Label>Day</Label>
@@ -270,5 +295,5 @@ const st = StyleSheet.create({
   num: { textAlign: 'right' },
   amens: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10 },
   amen: { flexDirection: 'row', alignItems: 'center', gap: 8, width: '50%', minWidth: 160 },
-  amenTxt: { fontSize: 15, fontFamily: F.r, color: C.ink },
+  amenTxt: { fontSize: 15, fontFamily: F.r, color: C.ink, flexShrink: 1 },
 });

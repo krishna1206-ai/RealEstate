@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Footer } from '../src/components/Chrome';
 import { Btn, Grid, Note, P, Page, Title, Wrap } from '../src/components/ui';
-import { CITIES, COMPANY, photoUri } from '../src/data';
+import { COMPANY, photoUri } from '../src/data';
 import { useStore } from '../src/store';
 import { C, F } from '../src/theme';
 
@@ -17,18 +17,18 @@ const SERVICES = [
 const FAQ = [
   ['Is it free to search for properties?', 'Yes. Searching, saving favourites and posting a requirement are free for buyers.'],
   ['Do you provide home loans?', 'No, we are not a lender. We can introduce you to banks and help you gather the documents they ask for.'],
-  ['How soon does my listing go live?', 'In this version it goes live immediately. Once connected to the server, our team will verify each listing before it is published.'],
-  ['Which cities do you cover?', `${Object.keys(CITIES).join(' and ')}, with more cities to follow.`],
+  ['How soon does my listing go live?', 'Our team checks every listing submitted from the app and publishes it on the website, usually within one working day.'],
+  ['Which places do you cover?', 'Mainly Tamil Nadu, with listings in Kerala, Andhra Pradesh, Karnataka and other states too.'],
 ];
 
 export default function About() {
   const router = useRouter();
-  const { props } = useStore();
+  const { props, cities } = useStore();
   const [open, setOpen] = useState<number | null>(0);
   const stats: [number, string][] = [
-    [props.length, 'Active listings'],
-    [Object.values(CITIES).reduce((n, c) => n + Object.keys(c.areas).length, 0), 'Areas covered'],
-    [new Set(props.map(p => p.builder)).size, 'Builders and owners'],
+    [props.length, 'Listings'],
+    [cities.length, 'Cities and towns'],
+    [new Set(props.map(p => p.area).filter(Boolean)).size, 'Localities'],
   ];
 
   return (
@@ -36,7 +36,7 @@ export default function About() {
       <Image source={{ uri: photoUri(17, 1600) }} style={st.hero} />
       <Wrap style={{ paddingTop: 26, maxWidth: 900 }}>
         <Title>About {COMPANY.name}</Title>
-        <P>{COMPANY.name} is a residential property portal for buyers in {Object.keys(CITIES).join(' and ')}. We list apartments, independent houses, villas and plots from builders, agents and owners, both new bookings and resales.</P>
+        <P>{COMPANY.name} is a residential property portal for buyers across South India, with most listings in Tamil Nadu. We list apartments, independent houses, villas and plots from builders, agents and owners, both new bookings and resales.</P>
         <P>What sets us apart is requirement matching. Instead of scrolling through every listing, you tell us your budget, preferred areas, size and must-haves. We score each property against them and call you as soon as something new fits.</P>
         <View style={st.stats}>
           {stats.map(([n, t]) => <View key={t} style={st.stat}><Text style={st.n}>{n}</Text><Text style={st.t}>{t}</Text></View>)}
@@ -64,7 +64,7 @@ export default function About() {
           <Btn title="Post your requirement" onPress={() => router.push('/post-requirement')} />
           <Btn title="Contact us" kind="outline" onPress={() => router.push('/contact-us')} />
         </View>
-        <Note>Figures are counted from the listings in this version of the app, which are samples.</Note>
+        <Note>Figures are counted live from the listings on indiaresidential.com.</Note>
       </Wrap>
       <Footer />
     </Page>

@@ -2,7 +2,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Btn, Field, Note, Page, Wrap } from '../src/components/ui';
-import { notify } from '../src/notify';
+import { openUrl } from '../src/contact';
+import { COMPANY } from '../src/data';
 import { useStore } from '../src/store';
 import { C, F } from '../src/theme';
 
@@ -33,14 +34,14 @@ export default function Login() {
         {err ? <Text style={st.err}>{err}</Text> : null}
         <Btn title={busy ? 'Signing in…' : 'Login'} onPress={submit} disabled={busy} style={{ marginTop: 18 }} />
         <View style={st.links}>
-          <Pressable onPress={() => notify('Reset password', 'Password reset emails start working once the app is connected to the server. For now, register a new account on this device.')}>
+          <Pressable onPress={() => openUrl(`${COMPANY.website}/wp-login.php?action=lostpassword`)}>
             <Text style={st.link}>Forgot password?</Text>
           </Pressable>
           <Pressable onPress={() => router.replace({ pathname: '/register', params: next ? { next } : {} })}>
             <Text style={st.link}>Register here!</Text>
           </Pressable>
         </View>
-        <Note>Accounts are stored on this device until the app is connected to a server.</Note>
+        <Note>Use the same account as on indiaresidential.com.</Note>
       </Wrap>
     </Page>
   );

@@ -2,7 +2,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, Text } from 'react-native';
 import { Btn, Chip, ChipRow, Field, Label, Note, Page, Wrap } from '../../src/components/ui';
-import { configTxt, nextDays, priceRange, propRef } from '../../src/match';
+import { deliver } from '../../src/deliver';
+import { nextDays, placeTxt, priceRange, propRef } from '../../src/match';
 import { notify } from '../../src/notify';
 import { useStore } from '../../src/store';
 import { C, F } from '../../src/theme';
@@ -17,15 +18,15 @@ export default function Enquiry() {
   const [phone, setPhone] = useState(draft.phone || user?.mobile || '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [day, setDay] = useState(days[0]);
-  const [msg, setMsg] = useState(p ? `I'm interested in ${p.name} (${configTxt(p)}, ${priceRange(p)}). Ref ${propRef(p)}.` : '');
+  const [msg, setMsg] = useState(p ? `I'm interested in ${p.name}. Ref ${propRef(p)}.` : '');
 
   const send = () => {
     if (!name.trim() || phone.replace(/\D/g, '').length < 10) {
       notify('Check your details', 'Enter your name and a 10-digit mobile number.');
       return;
     }
-    addEnq({ kind: 'Enquiry', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: p ? p.id : null, day, msg: msg.trim() });
-    notify('Message sent', 'The agent will call you back shortly.', () => router.back());
+    deliver(() => addEnq({ kind: 'Enquiry', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: p ? p.id : null, day, msg: msg.trim() }),
+      ['Message sent', 'An advisor will call you back shortly.'], `${msg.trim()} ${name.trim()}, ${phone.trim()}`, () => router.back());
   };
 
   return (
@@ -35,7 +36,7 @@ export default function Enquiry() {
           {p ? (
             <>
               <Text style={st.name}>{p.name}</Text>
-              <Text style={st.meta}>{p.area}, {p.city} · {priceRange(p)} · Ref {propRef(p)}</Text>
+              <Text style={st.meta}>{placeTxt(p)} · {priceRange(p)} · Ref {propRef(p)}</Text>
             </>
           ) : <Text style={st.name}>General enquiry</Text>}
           <Field label="Your name" value={name} onChangeText={setName} autoComplete="name" />
@@ -45,7 +46,7 @@ export default function Enquiry() {
           <ChipRow>{days.map(d => <Chip key={d} label={d} on={day === d} onPress={() => setDay(d)} />)}</ChipRow>
           <Field label="Message" value={msg} onChangeText={setMsg} multiline />
           <Btn title="Send message" onPress={send} style={{ marginTop: 20 }} />
-          <Note>Your message goes to our agent desk.</Note>
+          <Note>Your message goes to our advisors at India Residential.</Note>
         </Wrap>
       </Page>
     </KeyboardAvoidingView>

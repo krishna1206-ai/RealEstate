@@ -46,7 +46,7 @@ export default function Register() {
         <Pressable onPress={() => router.replace({ pathname: '/login', params: next ? { next } : {} })} style={{ marginTop: 14 }}>
           <Text style={st.link}>Already registered? Log in</Text>
         </Pressable>
-        <Note>Accounts are stored on this device until the app is connected to a server.</Note>
+        <Note>Your account is created on indiaresidential.com, so you can sign in there too.</Note>
       </Wrap>
     </Page>
   );

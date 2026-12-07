@@ -1,0 +1,9 @@
+{
+  "landingPage": "/wp-json/ir-app/v1/ping",
+  "login": true,
+  "steps": [
+    { "step": "activatePlugin", "pluginPath": "india-residential-app/india-residential-app.php" },
+    { "step": "runPHP", "code": "<?php require '/wordpress/irseed/seed.php';" },
+    { "step": "setSiteOptions", "options": { "permalink_structure": "/%postname%/" } }
+  ]
+}

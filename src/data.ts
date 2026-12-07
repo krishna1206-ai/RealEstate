@@ -2,25 +2,32 @@ export type Cat = 'Apartment' | 'Independent House' | 'Plot' | 'Villa';
 export type ListingType = 'New Booking' | 'Resale';
 export type Role = 'Buyer' | 'Owner' | 'Agent' | 'Builder';
 
-export interface Config { bhk: number; sqft: number; price: number } // price in rupees; bhk 0 = plot
+export interface Config { bhk: number; sqft: number; price: number } // price in rupees, 0 = on request; sqft 0 = not listed; bhk 0 = plot or not listed
 
 export interface Property {
-  id: number;
+  id: number; // the WordPress post id on indiaresidential.com
   name: string;
-  builder: string;
+  builder: string; // agent or builder name, '' when the site does not say
   city: string;
   area: string;
+  state: string;
   pin: string;
   type: Cat;
   listing: ListingType;
   featured: boolean;
-  status: string; // 'Ready' or possession year
+  tag: string; // status label from the site, e.g. 'Hot offer', 'Sold'
+  status: string; // '' unknown, 'Ready', or possession year
   configs: Config[];
-  amen: string; // amenity codes, see AM
-  photos: (number | string)[]; // index into PHOTO_IDS, or an image uri for agent uploads
+  rate: number; // ₹ per ft² when the site prices it that way, else 0
+  priceNote: string; // label shown before the price, e.g. 'Starting from'
+  amen: string[]; // feature names as listed on the site
+  img: string; // card image
+  imgAlt: string; // image to fall back to when img does not load
+  photos: string[]; // gallery, filled in when the detail page loads
   desc?: string;
+  address?: string;
   added: string; // yyyy-mm-dd
-  owner?: string; // username of the agent who listed it
+  link: string; // the listing's page on indiaresidential.com
 }
 
 export interface Requirement {
@@ -36,9 +43,10 @@ export interface Requirement {
   listing: 'Any' | ListingType;
   sqft: number;
   poss: string; // 'Any' | 'Ready' | '2027' | '2028'
-  amen: string[];
+  amen: string[]; // codes from AM
   at: string;
   mine: boolean;
+  status?: string; // follow-up status, on leads from the server
 }
 
 export interface Enquiry {
@@ -51,9 +59,11 @@ export interface Enquiry {
   time?: string;
   msg?: string;
   at: string;
+  status?: string; // follow-up status, on leads from the server
 }
 
-export interface User { username: string; email: string; mobile: string; role: Role; hash: string }
+export interface User { id: number; username: string; name: string; email: string; mobile: string; role: Role; staff: boolean }
+export interface Session { token: string; user: User }
 
 export const CATS: { slug: string; type: Cat | null; label: string; photo: number }[] = [
   { slug: 'residential', type: null, label: 'Residential', photo: 10 },
@@ -64,35 +74,30 @@ export const CATS: { slug: string; type: Cat | null; label: string; photo: numbe
 ];
 export const catBySlug = (slug?: string) => CATS.find(c => c.slug === slug) ?? CATS[0];
 export const catOfType = (t: Cat) => CATS.find(c => c.type === t)!;
+/** Category names used on the website, for listings submitted from the app. */
+export const SITE_CAT: Record<Cat, string> = { Apartment: 'Apartments', 'Independent House': 'Independent House', Villa: 'Villas', Plot: 'Land/ Plots' };
 
-export const AM: Record<string, { label: string; icon: string }> = {
-  G: { label: 'Gym', icon: 'barbell-outline' },
-  P: { label: 'Swimming pool', icon: 'water-outline' },
-  C: { label: 'Clubhouse', icon: 'people-outline' },
-  K: { label: 'Car parking', icon: 'car-outline' },
-  S: { label: '24×7 security', icon: 'shield-checkmark-outline' },
-  D: { label: 'Landscaped garden', icon: 'leaf-outline' },
-  Y: { label: 'Kids play area', icon: 'happy-outline' },
-  L: { label: 'Lift', icon: 'swap-vertical-outline' },
-  B: { label: 'Power backup', icon: 'flash-outline' },
-  W: { label: 'Rainwater harvesting', icon: 'rainy-outline' },
-  R: { label: 'Gated community', icon: 'lock-closed-outline' },
-  A: { label: 'Approach road', icon: 'trail-sign-outline' },
+/** Amenities a buyer can ask for. kw finds them among the feature names listings use on the site. */
+export const AM: Record<string, { label: string; icon: string; kw: RegExp }> = {
+  G: { label: 'Gym', icon: 'barbell-outline', kw: /gym|fitness/i },
+  P: { label: 'Swimming pool', icon: 'water-outline', kw: /pool/i },
+  C: { label: 'Clubhouse', icon: 'people-outline', kw: /club/i },
+  K: { label: 'Car parking', icon: 'car-outline', kw: /parking|garage|car park/i },
+  S: { label: '24×7 security', icon: 'shield-checkmark-outline', kw: /secur|cctv|guard|surveillance/i },
+  D: { label: 'Park or garden', icon: 'leaf-outline', kw: /garden|landscap|\bpark\b|green/i },
+  Y: { label: 'Kids play area', icon: 'happy-outline', kw: /kid|child|play/i },
+  L: { label: 'Lift', icon: 'swap-vertical-outline', kw: /lift|elevator/i },
+  B: { label: 'Power backup', icon: 'flash-outline', kw: /backup|generator|electric|power/i },
+  W: { label: 'Water supply', icon: 'rainy-outline', kw: /water/i },
+  R: { label: 'Gated community', icon: 'lock-closed-outline', kw: /gated|compound|\bgate\b/i },
+  A: { label: 'Approach road', icon: 'trail-sign-outline', kw: /road|street|black ?top|tar/i },
 };
+/** Ionicon for a feature name from the site. */
+export const amenIcon = (name: string) => Object.values(AM).find(a => a.kw.test(name))?.icon ?? 'checkmark-circle-outline';
+/** AM code for an amenity label (leads from the server store labels). */
+export const amenCode = (label: string) => Object.entries(AM).find(([, a]) => a.label === label)?.[0];
+export const hasAmen = (p: Property, code: string) => p.amen.some(n => AM[code].kw.test(n));
 
-export const CITIES: Record<string, { pin: string; areas: Record<string, string> }> = {
-  Chennai: {
-    pin: '600',
-    areas: {
-      Porur: '600116', Tambaram: '600045', Kelambakkam: '603103', Siruseri: '603103', Poonamallee: '600056',
-      Chengalpattu: '603001', Potheri: '603203', Adambakkam: '600088',
-    },
-  },
-  Coimbatore: {
-    pin: '641',
-    areas: { Saravanampatty: '641035', Vadavalli: '641041', Kalapatti: '641048', Thudiyalur: '641034' },
-  },
-};
 /** Budget bands in ₹ lakh, "min-max" with 0 meaning open-ended. */
 export const BUDGETS = [
   { v: '', label: 'Any budget' },
@@ -102,9 +107,7 @@ export const BUDGETS = [
   { v: '200-0', label: 'Above ₹2 Cr' },
 ];
 
-export const areasOf =(city: string) => Object.keys(CITIES[city]?.areas ?? {});
-
-// Free stock photos (Unsplash). 15 = land; 0,6,7,8,16,19,21,22,24 = interiors.
+// Free stock photos (Unsplash) for page banners and listings without a photo. 15 = land.
 export const PHOTO_IDS = [
   '1560448204-e02f11c3d0e2', '1512917774080-9991f1c4c750', '1570129477492-45c003edd2be', '1600596542815-ffad4c1539a9',
   '1600585154340-be6161a56a0c', '1545324418-cc1a3fa10c00', '1502672260266-1c1ef2d93688', '1493809842364-78817add7ffb',
@@ -116,69 +119,25 @@ export const PHOTO_IDS = [
 ];
 export const photoUri = (x: number | string, w = 800) =>
   typeof x === 'string' ? x : `https://images.unsplash.com/photo-${PHOTO_IDS[x]}?w=${w}&q=70&auto=format&fit=crop`;
+/** Stock photo for a listing that has none. */
+export const stockPhoto = (t: Cat) => photoUri(catOfType(t).photo, 700);
 
-const L = 1e5;
-type Row = [number, string, string, string, string, Cat, ListingType, boolean, string, [number, number, number][], string, number[], string];
-
-// Sample listings for demonstration: names, builders and prices are invented.
-const RAW: Row[] = [
-  [1, 'Aster Grove', 'Kaveri Builders', 'Chennai', 'Porur', 'Apartment', 'New Booking', true, '2028', [[2, 1050, 78], [3, 1420, 106]], 'GPCKSLBY', [14, 0, 21, 19], '2026-11-28'],
-  [2, 'Bayleaf Residency', 'Meridian Realty', 'Chennai', 'Tambaram', 'Apartment', 'Resale', false, 'Ready', [[2, 980, 58]], 'KSLBW', [13, 7, 8], '2026-11-02'],
-  [3, 'Coral Heights', 'Arcadia Developers', 'Chennai', 'Siruseri', 'Apartment', 'New Booking', true, '2027', [[1, 620, 39], [2, 1010, 62], [3, 1340, 84]], 'GPCKSDYLB', [5, 16, 21, 6], '2026-12-04'],
-  [4, 'Meadow Plots', 'Coastline Estates', 'Chennai', 'Chengalpattu', 'Plot', 'New Booking', true, 'Ready', [[0, 1200, 24], [0, 2400, 46]], 'RAWS', [15], '2026-12-01'],
-  [5, 'Sunvale Villas', 'Banyan Homes', 'Chennai', 'Kelambakkam', 'Villa', 'New Booking', true, '2027', [[3, 1850, 125], [4, 2400, 162]], 'PCKSDRBW', [10, 16, 19, 22], '2026-11-20'],
-  [6, 'Palmyra House', 'Owner listing', 'Chennai', 'Poonamallee', 'Independent House', 'Resale', false, 'Ready', [[3, 1600, 92]], 'KDW', [18, 22, 24], '2026-10-18'],
-  [7, 'Lotus Enclave', 'Kaveri Builders', 'Chennai', 'Adambakkam', 'Apartment', 'New Booking', false, '2028', [[2, 1100, 105], [3, 1450, 138]], 'GCKSLBY', [13, 8, 21], '2026-11-25'],
-  [8, 'Greenfield Plots', 'Coastline Estates', 'Chennai', 'Potheri', 'Plot', 'New Booking', false, 'Ready', [[0, 1000, 32], [0, 1500, 46]], 'RASW', [15], '2026-11-12'],
-  [9, 'Banyan Courtyard', 'Banyan Homes', 'Chennai', 'Porur', 'Villa', 'Resale', false, 'Ready', [[4, 2800, 240]], 'PKSDRB', [3, 0, 19, 21], '2026-09-30'],
-  [10, 'Riverbend Homes', 'Arcadia Developers', 'Chennai', 'Tambaram', 'Independent House', 'New Booking', true, '2027', [[2, 1150, 68], [3, 1450, 86]], 'KSDRW', [20, 7, 21], '2026-12-05'],
-  [11, 'Silverline Apartments', 'Meridian Realty', 'Chennai', 'Kelambakkam', 'Apartment', 'Resale', false, 'Ready', [[3, 1380, 72]], 'GKSLB', [5, 22, 8], '2026-10-27'],
-  [12, 'Orchid Gardens', 'Kaveri Builders', 'Coimbatore', 'Saravanampatty', 'Apartment', 'New Booking', true, '2027', [[2, 1080, 54], [3, 1450, 74]], 'GPCKSDYLB', [13, 6, 8, 21], '2026-11-30'],
-  [13, 'Hilltop Villas', 'Banyan Homes', 'Coimbatore', 'Vadavalli', 'Villa', 'New Booking', false, '2028', [[3, 2000, 110]], 'CKSDRBW', [9, 16, 24], '2026-11-16'],
-  [14, 'Kovai Green Plots', 'Coastline Estates', 'Coimbatore', 'Kalapatti', 'Plot', 'Resale', false, 'Ready', [[0, 1800, 27]], 'RA', [15], '2026-10-09'],
-  [15, 'Maple Street Home', 'Owner listing', 'Coimbatore', 'Thudiyalur', 'Independent House', 'Resale', false, 'Ready', [[3, 1500, 62]], 'KDW', [25, 22, 0], '2026-11-08'],
-  [16, 'Seabreeze Towers', 'Arcadia Developers', 'Chennai', 'Siruseri', 'Apartment', 'Resale', false, 'Ready', [[2, 1050, 55]], 'GPKSLB', [14, 7, 21], '2026-11-22'],
-  [17, 'Casa Verde Villas', 'Meridian Realty', 'Chennai', 'Chengalpattu', 'Villa', 'New Booking', false, '2027', [[3, 1700, 82]], 'CKSDRW', [11, 0, 21], '2026-12-02'],
-  [18, 'Elm Row Houses', 'Kaveri Builders', 'Coimbatore', 'Saravanampatty', 'Independent House', 'New Booking', false, '2028', [[3, 1600, 78], [4, 2100, 98]], 'KSDRYW', [17, 6, 19], '2026-11-27'],
-];
-
-export const LISTINGS: Property[] = RAW.map(a => ({
-  id: a[0], name: a[1], builder: a[2], city: a[3], area: a[4], pin: CITIES[a[3]].areas[a[4]], type: a[5], listing: a[6],
-  featured: a[7], status: a[8], configs: a[9].map(([bhk, sqft, lakh]) => ({ bhk, sqft, price: lakh * L })),
-  amen: a[10], photos: a[11], added: a[12],
-}));
+export interface Outbox { path: 'requirements' | 'enquiries'; body: Record<string, unknown>; at: string }
 
 export interface State {
-  reqs: Requirement[];
-  enq: Enquiry[];
-  extra: Property[];
+  reqs: Requirement[]; // saved on this device
+  enq: Enquiry[]; // sent from this device
   favs: number[];
   compare: number[];
-  users: User[];
-  session: string | null;
+  session: Session | null;
+  outbox: Outbox[]; // submissions waiting for the server
 }
 
-// Sample customers so the agent desk opens with data.
-export const SEED: State = {
-  reqs: [
-    { id: 'r1', name: 'Priya Raman', phone: '98400 55501', city: 'Chennai', areas: ['Porur', 'Adambakkam'], min: 90, max: 150, bhk: '3', type: 'Apartment', listing: 'Any', sqft: 1300, poss: 'Any', amen: ['G', 'K'], at: '2026-12-03', mine: false },
-    { id: 'r2', name: 'Karthik Subramanian', phone: '98410 55502', city: 'Chennai', areas: ['Chengalpattu', 'Potheri'], min: 20, max: 40, bhk: '', type: 'Plot', listing: 'Any', sqft: 1000, poss: 'Any', amen: [], at: '2026-12-05', mine: false },
-    { id: 'r3', name: 'Divya Krishnan', phone: '99620 55503', city: 'Coimbatore', areas: [], min: 50, max: 80, bhk: '3', type: 'Any', listing: 'New Booking', sqft: 1300, poss: '2028', amen: ['K'], at: '2026-12-06', mine: false },
-  ],
-  enq: [
-    { kind: 'Site visit', name: 'Arun Prakash', phone: '98840 55504', pid: 5, day: 'Sat 12 Dec', time: '11:00 AM', at: '2026-12-06' },
-    { kind: 'Enquiry', name: 'Meena Iyer', phone: '99400 55505', pid: 3, msg: 'Is a 2 BHK on a higher floor available?', at: '2026-12-07' },
-  ],
-  extra: [],
-  favs: [1, 5],
-  compare: [],
-  users: [],
-  session: null,
-};
+export const EMPTY: State = { reqs: [], enq: [], favs: [], compare: [], session: null, outbox: [] };
 
 export const START_REQ: Requirement = {
-  id: 'draft', name: '', phone: '', city: 'Chennai', areas: ['Porur', 'Siruseri', 'Kelambakkam'], min: 50, max: 100, bhk: '2',
-  type: 'Apartment', listing: 'Any', sqft: 900, poss: 'Any', amen: ['K', 'G'], at: '', mine: true,
+  id: 'draft', name: '', phone: '', city: 'Chennai', areas: [], min: 0, max: 0, bhk: '',
+  type: 'Any', listing: 'Any', sqft: 0, poss: 'Any', amen: [], at: '', mine: true,
 };
 
 // Company details as published on https://indiaresidential.com (footer and contact page).

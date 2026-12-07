@@ -26,8 +26,7 @@ export default function Account() {
   const router = useRouter();
   const { user, logout, state } = useStore();
   const go = (h: Href) => () => router.push(h);
-  const isAgent = user && (user.role === 'Agent' || user.role === 'Builder');
-  const mine = user ? state.extra.filter(p => p.owner === user.username).length : 0;
+  const isStaff = !!user?.staff;
 
   return (
     <Page>
@@ -36,8 +35,8 @@ export default function Account() {
           <View style={st.profile}>
             <Ionicons name="person-circle" size={56} color={C.red} />
             <View style={{ flex: 1 }}>
-              <Text style={st.name}>{user.username}</Text>
-              <Text style={st.sub}>{user.role} · {user.email} · {user.mobile}</Text>
+              <Text style={st.name}>{user.name || user.username}</Text>
+              <Text style={st.sub}>{[user.staff ? 'Staff' : user.role, user.email, user.mobile].filter(Boolean).join(' · ')}</Text>
             </View>
             <Btn small kind="outline" title="Log out" onPress={logout} />
           </View>
@@ -56,10 +55,10 @@ export default function Account() {
 
         <Text style={st.group}>Properties</Text>
         <View style={st.box}>
-          <Item icon="add-circle-outline" title="Add Listing" sub={user ? `${mine} listed by you` : 'Sign in to list a property'} onPress={go('/property-submit-front')} />
+          <Item icon="add-circle-outline" title="Add Listing" sub={user ? 'Our team reviews it before it goes live' : 'Sign in to list a property'} onPress={go('/property-submit-front')} />
           <Item icon="options-outline" title="Post requirement" onPress={go('/post-requirement')} />
           <Item icon="git-compare-outline" title="Compare listings" sub={`${state.compare.length} selected`} onPress={go('/compare')} />
-          {isAgent && <Item icon="briefcase-outline" title="Agent desk" sub="Leads, enquiries and site visits" onPress={go('/agent-desk')} />}
+          {isStaff && <Item icon="briefcase-outline" title="Agent desk" sub="Leads, enquiries and site visits" onPress={go('/agent-desk')} />}
         </View>
 
         <Text style={st.group}>Company</Text>
@@ -76,7 +75,7 @@ export default function Account() {
           <Item icon="logo-whatsapp" title="WhatsApp" sub={COMPANY.phone} onPress={() => whatsappUs()} />
           <Item icon="at-outline" title="Email" sub={COMPANY.email} onPress={() => emailUs()} />
         </View>
-        {!isAgent && <Text style={st.hint}>Agents and builders: register with that user type to open the agent desk.</Text>}
+        {user && !isStaff && <Text style={st.hint}>India Residential staff: ask the site admin to mark your account as app staff to open the agent desk.</Text>}
       </Wrap>
       <Footer />
     </Page>

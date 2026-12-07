@@ -3,27 +3,27 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ApiError, Photo, submitListing } from '../src/api';
 import { Btn, Chip, Chips, Empty, Field, Label, Note, Page, Panel, Seg, Select, Wrap } from '../src/components/ui';
-import { AM, areasOf, Cat, CITIES, ListingType } from '../src/data';
+import { AM, Cat, ListingType, SITE_CAT } from '../src/data';
 import { notify } from '../src/notify';
 import { useStore } from '../src/store';
 import { C, F } from '../src/theme';
 
-interface Row { bhk: string; sqft: string; price: string }
 const blank = {
-  name: '', builder: '', city: 'Chennai', area: 'Porur', type: 'Apartment' as Cat, listing: 'New Booking' as ListingType,
-  status: 'Ready', desc: '', amen: ['K', 'S', 'L'], rows: [{ bhk: '2', sqft: '', price: '' }] as Row[], photos: [] as string[],
+  name: '', builder: '', desc: '', type: 'Apartment' as Cat, listing: 'New Booking' as ListingType, status: 'Ready',
+  city: 'Chennai', area: '', zip: '', address: '', bhk: '2', baths: '2', sqft: '', price: '', amen: [] as string[], photos: [] as Photo[],
 };
-const DEFAULT_PHOTO: Record<Cat, number> = { Apartment: 14, 'Independent House': 2, Plot: 15, Villa: 4 };
+const digits = (t: string) => t.replace(/\D/g, '');
 
 export default function AddListing() {
   const router = useRouter();
-  const { user, addListing } = useStore();
+  const { user, token, cities, areasIn } = useStore();
   const [f, setF] = useState(blank);
+  const [step, setStep] = useState('');
   const set = (p: Partial<typeof blank>) => setF(x => ({ ...x, ...p }));
-  const setRow = (i: number, p: Partial<Row>) => set({ rows: f.rows.map((r, k) => (k === i ? { ...r, ...p } : r)) });
 
-  if (!user) {
+  if (!user || !token) {
     return (
       <Page>
         <Wrap style={{ paddingTop: 24, maxWidth: 560 }}>
@@ -40,27 +40,30 @@ export default function AddListing() {
 
   const pick = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, quality: 0.7, selectionLimit: 8 });
-    if (!res.canceled) set({ photos: [...f.photos, ...res.assets.map(a => a.uri)].slice(0, 8) });
+    if (!res.canceled) set({ photos: [...f.photos, ...res.assets.map(a => ({ uri: a.uri, name: a.fileName, type: a.mimeType }))].slice(0, 8) });
   };
 
-  const submit = () => {
-    const rows = f.rows.filter(r => +r.sqft && +r.price);
-    if (!f.name.trim()) return notify('Missing title', 'Enter the property or project name.');
-    if (!rows.length) return notify('Missing price', 'Add at least one configuration with size and price.');
-    const hits = addListing({
-      name: f.name.trim(), builder: f.builder.trim() || (user.role === 'Owner' ? 'Owner listing' : user.username),
-      city: f.city, area: f.area, pin: CITIES[f.city].areas[f.area], type: f.type, listing: f.listing, featured: false, status: f.status,
-      configs: rows.map(r => ({ bhk: f.type === 'Plot' ? 0 : +r.bhk || 1, sqft: +r.sqft, price: +r.price * 1e5 })),
-      amen: f.amen.join(''), photos: f.photos.length ? f.photos : [DEFAULT_PHOTO[f.type]], desc: f.desc.trim() || undefined, owner: user.username,
-    });
-    setF(blank);
-    notify(
-      'Listing submitted',
-      hits.length
-        ? `It fits ${hits.length} saved customer ${hits.length === 1 ? 'requirement' : 'requirements'}: ${hits.map(r => `${r.name} (${r.phone})`).join(', ')}.`
-        : 'No saved customer requirement fits it yet. It is now live in the listings.',
-      () => router.push('/listings/residential'),
-    );
+  const submit = async () => {
+    if (f.name.trim().length < 3) return notify('Missing title', 'Enter the property or project name.');
+    if (!f.city.trim() || !f.area.trim()) return notify('Missing location', 'Enter the city and the area or locality.');
+    if (!+f.sqft || !+f.price) return notify('Missing price or size', 'Enter the size in ft² and the price in lakh.');
+    setStep('Starting…');
+    try {
+      await submitListing({
+        title: f.name.trim(), builder: f.builder.trim(), description: f.desc.trim(), category: SITE_CAT[f.type],
+        listing: f.listing === 'Resale' ? 'Resales' : 'New Booking', status: f.status, city: f.city.trim(), area: f.area.trim(),
+        zip: f.zip.trim(), address: f.address.trim(), price: Math.round(+f.price * 1e5), size: +f.sqft,
+        beds: f.type === 'Plot' ? 0 : +f.bhk || 0, baths: f.type === 'Plot' ? 0 : +f.baths || 0, features: f.amen.map(k => AM[k].label),
+      }, f.photos, token, setStep);
+      setF(blank);
+      notify('Listing submitted', 'Thank you. Our team will check the details and publish it on the website, usually within one working day.', () => router.push('/account'));
+    } catch (e) {
+      notify('Could not submit', e instanceof ApiError && e.noPlugin
+        ? 'Listing from the app is not switched on yet on our website. Please call us to list your property.'
+        : e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setStep('');
+    }
   };
 
   return (
@@ -68,15 +71,15 @@ export default function AddListing() {
       <Page>
         <Wrap style={{ paddingTop: 24, paddingBottom: 40, maxWidth: 760 }}>
           <Text style={st.h1}>Add Listing</Text>
-          <Text style={st.sub}>On submitting, the listing is checked against every saved customer requirement.</Text>
+          <Text style={st.sub}>Your listing goes to our team for a quick check, then appears on indiaresidential.com and in the app.</Text>
 
           <Panel style={{ marginTop: 16 }}>
             <Text style={st.h2}>Description</Text>
-            <Field label="Property title" value={f.name} onChangeText={t => set({ name: t })} placeholder="e.g. Aster Grove Phase 2" />
+            <Field label="Property title" value={f.name} onChangeText={t => set({ name: t })} placeholder="e.g. 2 BHK apartment in Porur" />
             <Field label="Builder / owner name" unit="optional" value={f.builder} onChangeText={t => set({ builder: t })} />
             <Field label="Description" unit="optional" value={f.desc} onChangeText={t => set({ desc: t })} multiline />
             <View style={st.row}>
-              <Select<Cat> label="Category" value={f.type} onChange={v => set({ type: v, rows: f.rows.map(r => ({ ...r, bhk: v === 'Plot' ? '0' : r.bhk === '0' ? '2' : r.bhk })) })}
+              <Select<Cat> label="Category" value={f.type} onChange={v => set({ type: v })}
                 options={[{ v: 'Apartment', label: 'Apartment' }, { v: 'Independent House', label: 'Independent house' }, { v: 'Villa', label: 'Villa' }, { v: 'Plot', label: 'Land / plot' }]} />
               <Select label="Status" value={f.status} onChange={v => set({ status: v })}
                 options={[{ v: 'Ready', label: 'Ready to move' }, { v: '2027', label: 'Possession 2027' }, { v: '2028', label: 'Possession 2028' }, { v: '2029', label: 'Possession 2029' }]} />
@@ -88,27 +91,29 @@ export default function AddListing() {
           <Panel style={{ marginTop: 16 }}>
             <Text style={st.h2}>Location</Text>
             <View style={st.row}>
-              <Select label="City" value={f.city} onChange={v => set({ city: v, area: areasOf(v)[0] })} options={Object.keys(CITIES).map(c => ({ v: c, label: c }))} />
-              <Select label="Area" value={f.area} onChange={v => set({ area: v })} options={areasOf(f.city).map(a => ({ v: a, label: a }))} />
+              <Field label="City" value={f.city} onChangeText={t => set({ city: t })} />
+              <Field label="Area / locality" value={f.area} onChangeText={t => set({ area: t })} />
             </View>
-            <Note>Pin code: {CITIES[f.city].areas[f.area]}</Note>
+            {areasIn(f.city.trim()).length ? (
+              <Chips>{areasIn(f.city.trim()).slice(0, 12).map(a => <Chip key={a} label={a} on={f.area === a} onPress={() => set({ area: a })} />)}</Chips>
+            ) : cities.length ? (
+              <Chips>{cities.slice(0, 8).map(c => <Chip key={c.name} label={c.name} on={f.city === c.name} onPress={() => set({ city: c.name })} />)}</Chips>
+            ) : null}
+            <View style={st.row}>
+              <Field label="Street address" unit="optional" value={f.address} onChangeText={t => set({ address: t })} />
+              <Field label="Pin code" unit="optional" keyboardType="number-pad" value={f.zip} onChangeText={t => set({ zip: digits(t).slice(0, 6) })} style={{ maxWidth: 160 }} />
+            </View>
           </Panel>
 
           <Panel style={{ marginTop: 16 }}>
-            <Text style={st.h2}>Price and sizes</Text>
-            {f.rows.map((r, i) => (
-              <View key={i} style={[st.row, { alignItems: 'flex-end' }]}>
-                {f.type !== 'Plot' && <Field label="BHK" keyboardType="number-pad" value={r.bhk} onChangeText={t => setRow(i, { bhk: t.replace(/\D/g, '') })} style={{ maxWidth: 90 }} />}
-                <Field label={f.type === 'Plot' ? 'Plot size' : 'Carpet area'} unit="ft²" keyboardType="number-pad" value={r.sqft} onChangeText={t => setRow(i, { sqft: t.replace(/\D/g, '') })} />
-                <Field label="Price" unit="₹ lakh" keyboardType="decimal-pad" value={r.price} onChangeText={t => setRow(i, { price: t.replace(/[^\d.]/g, '') })} />
-                {f.rows.length > 1 && (
-                  <Pressable onPress={() => set({ rows: f.rows.filter((_, k) => k !== i) })} style={st.del} accessibilityLabel="Remove row">
-                    <Ionicons name="trash-outline" size={18} color={C.red} />
-                  </Pressable>
-                )}
-              </View>
-            ))}
-            <Btn title="Add another configuration" icon="add" kind="outline" small onPress={() => set({ rows: [...f.rows, { bhk: f.type === 'Plot' ? '0' : '3', sqft: '', price: '' }] })} style={{ alignSelf: 'flex-start', marginTop: 12, backgroundColor: C.bg }} />
+            <Text style={st.h2}>Price and size</Text>
+            <View style={[st.row, { alignItems: 'flex-end' }]}>
+              {f.type !== 'Plot' && <Field label="BHK" keyboardType="number-pad" value={f.bhk} onChangeText={t => set({ bhk: digits(t).slice(0, 1) })} style={{ maxWidth: 90 }} />}
+              {f.type !== 'Plot' && <Field label="Baths" keyboardType="number-pad" value={f.baths} onChangeText={t => set({ baths: digits(t).slice(0, 1) })} style={{ maxWidth: 90 }} />}
+              <Field label={f.type === 'Plot' ? 'Plot size' : 'Built-up area'} unit="ft²" keyboardType="number-pad" value={f.sqft} onChangeText={t => set({ sqft: digits(t) })} />
+              <Field label="Price" unit="₹ lakh" keyboardType="decimal-pad" value={f.price} onChangeText={t => set({ price: t.replace(/[^\d.]/g, '') })} />
+            </View>
+            {+f.price && +f.sqft ? <Note>That is about ₹{Math.round((+f.price * 1e5) / +f.sqft).toLocaleString('en-IN')} per ft².</Note> : null}
           </Panel>
 
           <Panel style={{ marginTop: 16 }}>
@@ -119,9 +124,9 @@ export default function AddListing() {
           <Panel style={{ marginTop: 16 }}>
             <Text style={st.h2}>Photos</Text>
             <View style={st.photos}>
-              {f.photos.map((u, i) => (
-                <View key={u}>
-                  <Image source={{ uri: u }} style={st.photo} />
+              {f.photos.map((ph, i) => (
+                <View key={ph.uri}>
+                  <Image source={{ uri: ph.uri }} style={st.photo} />
                   <Pressable onPress={() => set({ photos: f.photos.filter((_, k) => k !== i) })} style={st.rm} accessibilityLabel="Remove photo">
                     <Ionicons name="close" size={14} color={C.white} />
                   </Pressable>
@@ -134,10 +139,10 @@ export default function AddListing() {
                 </Pressable>
               )}
             </View>
-            <Note>Up to 8 photos. Without photos, a stock image is used.</Note>
+            <Note>Up to 8 photos, JPEG or PNG, under 8 MB each. The first one is the cover.</Note>
           </Panel>
 
-          <Btn title="Submit listing" onPress={submit} style={{ marginTop: 20 }} />
+          <Btn title={step || 'Submit listing'} onPress={submit} disabled={!!step} style={{ marginTop: 20 }} />
         </Wrap>
       </Page>
     </KeyboardAvoidingView>
@@ -149,7 +154,6 @@ const st = StyleSheet.create({
   h2: { fontSize: 17, fontFamily: F.b, color: C.ink },
   sub: { fontSize: 15, fontFamily: F.r, color: C.text, marginTop: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  del: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line, borderRadius: 4, backgroundColor: C.bg },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
   photo: { width: 104, height: 78, borderRadius: 4 },
   addPhoto: { borderWidth: 1, borderStyle: 'dashed', borderColor: C.mute, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },

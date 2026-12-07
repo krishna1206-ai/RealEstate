@@ -5,6 +5,7 @@ import { Footer } from '../src/components/Chrome';
 import { Btn, Field, Note, Page, Panel, Title, Wrap } from '../src/components/ui';
 import { callUs, emailUs, openMaps, whatsappUs } from '../src/contact';
 import { COMPANY } from '../src/data';
+import { deliver } from '../src/deliver';
 import { notify } from '../src/notify';
 import { useStore } from '../src/store';
 import { C, F } from '../src/theme';
@@ -24,9 +25,10 @@ export default function Contact() {
       notify('Almost there', 'Enter your name, a 10-digit mobile number and a message.');
       return;
     }
-    addEnq({ kind: 'Contact', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: null, msg: (subject.trim() ? `${subject.trim()}: ` : '') + msg.trim() });
+    const text = (subject.trim() ? `${subject.trim()}: ` : '') + msg.trim();
+    deliver(() => addEnq({ kind: 'Contact', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: null, msg: text }),
+      ['Thank you', 'Your message has reached our team. We usually reply within one working day.'], `${text} ${name.trim()}, ${phone.trim()}`);
     setMsg(''); setSubject('');
-    notify('Thank you', 'Your message has reached our team. We usually reply within one working day.');
   };
 
   return (
@@ -67,7 +69,6 @@ export default function Contact() {
               </Panel>
             </View>
           </View>
-          <Note>Listings shown in this version of the app are samples.</Note>
         </Wrap>
         <Footer />
       </Page>
