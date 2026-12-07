@@ -1,0 +1,83 @@
+import { Ionicons } from '@expo/vector-icons';
+import React, { useState } from 'react';
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Footer } from '../src/components/Chrome';
+import { Btn, Field, Note, Page, Panel, Title, Wrap } from '../src/components/ui';
+import { callUs, emailUs, openMaps, whatsappUs } from '../src/contact';
+import { COMPANY } from '../src/data';
+import { notify } from '../src/notify';
+import { useStore } from '../src/store';
+import { C, F } from '../src/theme';
+
+export default function Contact() {
+  const { width } = useWindowDimensions();
+  const { addEnq, draft, user } = useStore();
+  const [name, setName] = useState(draft.name || user?.username || '');
+  const [phone, setPhone] = useState(draft.phone || user?.mobile || '');
+  const [email, setEmail] = useState(user?.email ?? '');
+  const [subject, setSubject] = useState('');
+  const [msg, setMsg] = useState('');
+  const wide = width >= 900;
+
+  const send = () => {
+    if (!name.trim() || phone.replace(/\D/g, '').length < 10 || !msg.trim()) {
+      notify('Almost there', 'Enter your name, a 10-digit mobile number and a message.');
+      return;
+    }
+    addEnq({ kind: 'Contact', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: null, msg: (subject.trim() ? `${subject.trim()}: ` : '') + msg.trim() });
+    setMsg(''); setSubject('');
+    notify('Thank you', 'Your message has reached our team. We usually reply within one working day.');
+  };
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
+      <Page>
+        <Wrap style={{ paddingTop: 24 }}>
+          <Title sub="Use the form below to contact us, or reach an advisor directly.">Contact us</Title>
+          <View style={[{ gap: 24 }, wide && { flexDirection: 'row', alignItems: 'flex-start' }]}>
+            <View style={{ flex: 1 }}>
+              <View style={st.row}>
+                <Field label="Your name" value={name} onChangeText={setName} autoComplete="name" />
+                <Field label="Your phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" />
+              </View>
+              <View style={st.row}>
+                <Field label="Your email" unit="optional" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+                <Field label="Subject" unit="optional" value={subject} onChangeText={setSubject} />
+              </View>
+              <Field label="Message" value={msg} onChangeText={setMsg} multiline />
+              <Btn title="Send" onPress={send} style={{ marginTop: 16, alignSelf: 'flex-start', minWidth: 140 }} />
+            </View>
+            <View style={wide ? { width: 380 } : undefined}>
+              {COMPANY.offices.map(o => (
+                <Panel key={o.city} style={{ marginBottom: 12 }}>
+                  <Text style={st.h3}>{o.city} office</Text>
+                  <Text style={st.p}>{o.address}</Text>
+                  <Btn title="Get directions" icon="map-outline" kind="outline" small onPress={() => openMaps(o.address)} style={{ alignSelf: 'flex-start', marginTop: 10, backgroundColor: C.bg }} />
+                </Panel>
+              ))}
+              <Panel>
+                <View style={st.line}><Ionicons name="call-outline" size={18} color={C.red} /><Text style={st.p}>{COMPANY.phone}</Text></View>
+                <View style={st.line}><Ionicons name="mail-outline" size={18} color={C.red} /><Text style={st.p}>{COMPANY.email}</Text></View>
+                <View style={st.line}><Ionicons name="time-outline" size={18} color={C.red} /><Text style={st.p}>{COMPANY.hours}</Text></View>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                  <Btn small title="Call" icon="call-outline" onPress={callUs} style={{ flex: 1 }} />
+                  <Btn small kind="outline" title="WhatsApp" icon="logo-whatsapp" onPress={() => whatsappUs()} style={{ flex: 1, backgroundColor: C.bg }} />
+                  <Btn small kind="outline" title="Email" icon="mail-outline" onPress={() => emailUs()} style={{ flex: 1, backgroundColor: C.bg }} />
+                </View>
+              </Panel>
+            </View>
+          </View>
+          <Note>Office addresses and numbers are samples.</Note>
+        </Wrap>
+        <Footer />
+      </Page>
+    </KeyboardAvoidingView>
+  );
+}
+
+const st = StyleSheet.create({
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  h3: { fontSize: 17, fontFamily: F.b, color: C.ink },
+  p: { fontSize: 15, fontFamily: F.r, color: C.text, marginTop: 2, flexShrink: 1 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+});

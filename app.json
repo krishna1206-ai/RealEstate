@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Nivaas Match",
+    "slug": "nivaas-match",
+    "version": "1.0.0",
+    "scheme": "nivaasmatch",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.nivaasmatch.app"
+    },
+    "android": {
+      "package": "com.nivaasmatch.app"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-font"
+    ]
+  }
+}
