@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, apiLogin, apiLogout, apiMe, apiRegister, fetchDetail, fetchListings, Mode, sendLead } from './api';
-import { AM, EMPTY, Enquiry, Outbox, Property, Requirement, Role, START_REQ, State, User } from './data';
+import { AM, EMPTY, Enquiry, LocalListing, Outbox, Property, Requirement, Role, START_REQ, State, User } from './data';
 import { today } from './match';
 
 const KEY = 'ir.state.v3';
@@ -38,9 +38,21 @@ interface Store {
   user: User | null;
   token: string | null;
   register: (u: { username: string; email: string; mobile: string; role: Role; password: string }) => Promise<string | null>;
-  login: (id: string, password: string) => Promise<string | null>;
+  login: (id: string, password: string) => Promise<{ error?: string; user?: User }>;
   logout: () => void;
+  /** Signed in with the demo admin account: the website has no plugin yet, so admin data lives on this device. */
+  demo: boolean;
+  addLocalListing: (p: Property, review: LocalListing['review']) => void;
+  reviewLocal: (id: number, review: LocalListing['review']) => void;
+  setLocalStatus: (leadId: string, status: string) => void;
 }
+
+/**
+ * Demo admin login, used only while the website has no plugin (there is no server to check a password against).
+ * It opens the admin screens with data from this device. Once the plugin is live, sign-in always goes to the server.
+ */
+const DEMO = { login: 'admin', password: 'password', token: 'demo' };
+const DEMO_USER: User = { id: 0, username: 'admin', name: 'Admin (demo)', email: '', mobile: '', role: 'Agent', staff: true, admin: true };
 
 const Ctx = createContext<Store | null>(null);
 
@@ -53,7 +65,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<State>(EMPTY);
   const [draft, setDraftState] = useState<Requirement>(START_REQ);
   const [ready, setReady] = useState(false);
-  const [props, setProps] = useState<Property[]>([]);
+  const [remote, setProps] = useState<Property[]>([]);
   const [mode, setMode] = useState<Mode | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -110,14 +122,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const token = state.session?.token ?? null;
   const user = state.session?.user ?? null;
+  const demo = token === DEMO.token;
+
+  // Listings added in demo mode show first, then the website's.
+  const props = useMemo(
+    () => [...state.mine.filter(m => m.review === 'live').map(m => m.p), ...remote],
+    [state.mine, remote],
+  );
+
+  // The demo login stops once the website has the plugin: sign in with a real account instead.
+  useEffect(() => {
+    if (demo && mode === 'plugin') setState(s => ({ ...s, session: null }));
+  }, [demo, mode]);
 
   // Check the saved sign-in is still valid, and pick up role or staff changes made in WP admin.
   useEffect(() => {
-    if (!ready || !token) return;
+    if (!ready || !token || token === DEMO.token) return;
     apiMe(token)
       .then(u => setState(s => (s.session?.token === token ? { ...s, session: { token, user: u } } : s)))
       .catch(e => { if (e instanceof ApiError && e.status === 401) setState(s => ({ ...s, session: null })); });
   }, [ready, token]);
+
+  /** The signed-in user's token for the website, never the demo one. */
+  const serverToken = () => {
+    const t = stateRef.current.session?.token;
+    return t && t !== DEMO.token ? t : undefined;
+  };
 
   // Send anything that was saved while the server could not be reached.
   const flushing = useRef(false);
@@ -126,7 +156,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     flushing.current = true;
     const sent: Outbox[] = [];
     for (const o of stateRef.current.outbox) {
-      try { await sendLead(o.path, o.body, stateRef.current.session?.token); sent.push(o); }
+      try { await sendLead(o.path, o.body, serverToken()); sent.push(o); }
       catch (e) { if (!(e instanceof ApiError) || e.offline || e.noPlugin || e.status >= 500) break; sent.push(o); /* rejected for good: drop it */ }
     }
     if (sent.length) setState(s => ({ ...s, outbox: s.outbox.filter(o => !sent.includes(o)) }));
@@ -136,7 +166,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const submit = useCallback(async (path: Outbox['path'], body: Record<string, unknown>): Promise<Sent> => {
     try {
-      await sendLead(path, { ...body, website: '' }, stateRef.current.session?.token ?? undefined);
+      await sendLead(path, { ...body, website: '' }, serverToken());
       return 'sent';
     } catch (e) {
       if (e instanceof ApiError && !e.offline && !e.noPlugin && e.status < 500) throw e; // a real validation error: show it
@@ -147,6 +177,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const byId = useCallback((id: number) => details[id] ?? props.find(p => p.id === id), [props, details]);
   const loadDetail = useCallback(async (id: number) => {
+    if (id < 0) return null; // a demo listing kept on this device
     try {
       const d = await fetchDetail(id, mode);
       setDetails(x => ({ ...x, [id]: d }));
@@ -192,7 +223,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addEnq = useCallback(async (e: Omit<Enquiry, 'at'>) => {
     const res = await submit('enquiries', { ...e });
-    setState(s => ({ ...s, enq: [{ ...e, at: today() }, ...s.enq].slice(0, 50) }));
+    setState(s => ({ ...s, enq: [{ ...e, id: 'e' + Date.now(), at: today() }, ...s.enq].slice(0, 50) }));
     return res;
   }, [submit]);
 
@@ -222,25 +253,43 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch (e) { return authError(e); }
   }, []);
 
-  const login = useCallback(async (id: string, password: string) => {
+  const login = useCallback(async (id: string, password: string): Promise<{ error?: string; user?: User }> => {
     try {
       const session = await apiLogin(id.trim(), password);
       setState(s => ({ ...s, session }));
-      return null;
-    } catch (e) { return authError(e); }
+      return { user: session.user };
+    } catch (e) {
+      if (e instanceof ApiError && e.noPlugin && id.trim().toLowerCase() === DEMO.login && password === DEMO.password) {
+        setState(s => ({ ...s, session: { token: DEMO.token, user: DEMO_USER } }));
+        return { user: DEMO_USER };
+      }
+      return { error: authError(e) };
+    }
   }, []);
 
   const logout = useCallback(() => {
     const t = stateRef.current.session?.token;
-    if (t) apiLogout(t);
+    if (t && t !== DEMO.token) apiLogout(t);
     setState(s => ({ ...s, session: null }));
   }, []);
 
+  const addLocalListing = useCallback((p: Property, review: LocalListing['review']) => {
+    const by = stateRef.current.session?.user.username ?? '';
+    setState(s => ({ ...s, mine: [{ p, review, by, at: today() }, ...s.mine] }));
+  }, []);
+  const reviewLocal = useCallback((id: number, review: LocalListing['review']) => {
+    setState(s => ({ ...s, mine: s.mine.map(m => (m.p.id === id ? { ...m, review } : m)) }));
+  }, []);
+  const setLocalStatus = useCallback((leadId: string, status: string) => {
+    setState(s => ({ ...s, leadStatus: { ...s.leadStatus, [leadId]: status } }));
+  }, []);
+
   const value = useMemo<Store>(() => ({
-    ready, state, props, loading, loadError, mode, refresh: () => refresh(props.length > 0), byId, loadDetail, cities, areasIn,
+    ready, state, props, loading, loadError, mode, refresh: () => refresh(remote.length > 0), byId, loadDetail, cities, areasIn,
     draft, setDraft, patchDraft, saveReq, delReq, addEnq, toggleFav, toggleCompare, clearCompare, user, token, register, login, logout,
-  }), [ready, state, props, loading, loadError, mode, refresh, byId, loadDetail, cities, areasIn, draft, setDraft, patchDraft, saveReq, delReq, addEnq,
-    toggleFav, toggleCompare, clearCompare, user, token, register, login, logout]);
+    demo, addLocalListing, reviewLocal, setLocalStatus,
+  }), [ready, state, props, remote, loading, loadError, mode, refresh, byId, loadDetail, cities, areasIn, draft, setDraft, patchDraft, saveReq, delReq, addEnq,
+    toggleFav, toggleCompare, clearCompare, user, token, register, login, logout, demo, addLocalListing, reviewLocal, setLocalStatus]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

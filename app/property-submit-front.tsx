@@ -3,9 +3,10 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ApiError, Photo, submitListing } from '../src/api';
+import { ApiError, apiReview, Photo, submitListing } from '../src/api';
 import { Btn, Chip, Chips, Empty, Field, Label, Note, Page, Panel, Seg, Select, Wrap } from '../src/components/ui';
-import { AM, Cat, ListingType, SITE_CAT } from '../src/data';
+import { AM, Cat, ListingType, SITE_CAT, stockPhoto } from '../src/data';
+import { today } from '../src/match';
 import { notify } from '../src/notify';
 import { useStore } from '../src/store';
 import { C, F } from '../src/theme';
@@ -18,7 +19,7 @@ const digits = (t: string) => t.replace(/\D/g, '');
 
 export default function AddListing() {
   const router = useRouter();
-  const { user, token, cities, areasIn } = useStore();
+  const { user, token, cities, areasIn, demo, addLocalListing } = useStore();
   const [f, setF] = useState(blank);
   const [step, setStep] = useState('');
   const set = (p: Partial<typeof blank>) => setF(x => ({ ...x, ...p }));
@@ -47,16 +48,36 @@ export default function AddListing() {
     if (f.name.trim().length < 3) return notify('Missing title', 'Enter the property or project name.');
     if (!f.city.trim() || !f.area.trim()) return notify('Missing location', 'Enter the city and the area or locality.');
     if (!+f.sqft || !+f.price) return notify('Missing price or size', 'Enter the size in ft² and the price in lakh.');
+    if (demo) {
+      const type = f.type, sqft = +f.sqft, price = Math.round(+f.price * 1e5);
+      addLocalListing({
+        id: -Date.now(), name: f.name.trim(), builder: f.builder.trim(), city: f.city.trim(), area: f.area.trim(), state: '', pin: f.zip.trim(),
+        type, listing: f.listing, featured: false, tag: '', status: f.status, rate: 0, priceNote: '',
+        configs: [{ bhk: type === 'Plot' ? 0 : +f.bhk || 0, sqft, price }], amen: f.amen.map(k => AM[k].label),
+        img: f.photos[0]?.uri || stockPhoto(type), imgAlt: stockPhoto(type), photos: f.photos.map(p => p.uri),
+        desc: f.desc.trim() || undefined, address: f.address.trim() || undefined, added: today(), link: '',
+      }, 'live');
+      setF(blank);
+      notify('Listing added', 'Demo mode: it shows in the app on this device only. With the plugin installed, listings are saved to the website.', () => router.push('/admin'));
+      return;
+    }
     setStep('Starting…');
     try {
-      await submitListing({
+      const res = await submitListing({
         title: f.name.trim(), builder: f.builder.trim(), description: f.desc.trim(), category: SITE_CAT[f.type],
         listing: f.listing === 'Resale' ? 'Resales' : 'New Booking', status: f.status, city: f.city.trim(), area: f.area.trim(),
         zip: f.zip.trim(), address: f.address.trim(), price: Math.round(+f.price * 1e5), size: +f.sqft,
         beds: f.type === 'Plot' ? 0 : +f.bhk || 0, baths: f.type === 'Plot' ? 0 : +f.baths || 0, features: f.amen.map(k => AM[k].label),
       }, f.photos, token, setStep);
       setF(blank);
-      notify('Listing submitted', 'Thank you. Our team will check the details and publish it on the website, usually within one working day.', () => router.push('/account'));
+      if (user.staff) {
+        // Staff listings skip the review queue.
+        setStep('Publishing…');
+        await apiReview(token, res.id, 'publish');
+        notify('Listing published', 'It is live on the website now, and in the app within 30 minutes.', () => router.push('/admin'));
+      } else {
+        notify('Listing submitted', 'Thank you. Our team will check the details and publish it on the website, usually within one working day.', () => router.push('/account'));
+      }
     } catch (e) {
       notify('Could not submit', e instanceof ApiError && e.noPlugin
         ? 'Listing from the app is not switched on yet on our website. Please call us to list your property.'

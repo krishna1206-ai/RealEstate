@@ -23,7 +23,7 @@ No change to the app is needed. It detects the plugin the next time it loads lis
 ## Settings
 
 - **Where lead emails go:** Settings › General › **App leads email**. If empty, the site's administration email is used.
-- **Agent desk access:** the desk shows every customer's requirement and phone number, so only staff can open it. Administrators and editors have access automatically. For anyone else, open their profile under **Users**, tick **App staff**, and save. They then sign in to the app with their WordPress username and password.
+- **Admin panel in the app:** sign in to the app with a WordPress administrator account (Add Listing › Log in, or Account › Log in) and it opens the admin panel: leads with their follow-up status, listings waiting for review (Publish or Reject), and users. It shows every customer's phone number, so only staff can open it. Administrators and editors have access automatically. An administrator can give anyone else access from the panel's Users tab, or in WP admin by ticking **App staff** on their profile.
 
 ## What the team sees in WP admin
 
@@ -48,6 +48,11 @@ All under `https://indiaresidential.com/wp-json/ir-app/v1`.
 | `POST /media` | signed in | Upload a listing photo (JPEG, PNG or WebP, up to 8 MB) |
 | `POST /listings` | signed in | Submit a listing; saved as Pending for review |
 | `GET /leads` | staff | Latest 300 requirements and 300 enquiries |
+| `POST /leads/{id}` | staff | Set a lead's status: New, Called, Site visit booked or Closed |
+| `GET /pending` | staff | Listings submitted from the app, waiting for review |
+| `POST /pending/{id}` | staff | `publish` a pending listing, or `reject` it (moves it to the Trash) |
+| `GET /users` | staff | Latest 300 users |
+| `POST /users/{id}` | administrator | Give or remove staff access |
 
 ## Security notes
 

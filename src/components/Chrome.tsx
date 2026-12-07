@@ -71,6 +71,11 @@ export function TopBar() {
               <Text style={st.addTxt}>Add Listing</Text>
             </Pressable>
           )}
+          {user?.staff && (
+            <Pressable onPress={go('/admin')} style={st.add} accessibilityRole="button" accessibilityLabel="Admin panel">
+              {narrow ? <Ionicons name="briefcase-outline" size={18} color={C.red} /> : <Text style={st.addTxt}>Admin</Text>}
+            </Pressable>
+          )}
           <Pressable onPress={go(user ? '/account' : '/login')} hitSlop={8} accessibilityLabel={user ? 'My account' : 'Log in'}>
             <Ionicons name={user ? 'person-circle' : 'person-circle-outline'} size={28} color={user ? C.red : C.ink} />
           </Pressable>

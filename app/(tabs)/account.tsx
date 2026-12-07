@@ -58,7 +58,7 @@ export default function Account() {
           <Item icon="add-circle-outline" title="Add Listing" sub={user ? 'Our team reviews it before it goes live' : 'Sign in to list a property'} onPress={go('/property-submit-front')} />
           <Item icon="options-outline" title="Post requirement" onPress={go('/post-requirement')} />
           <Item icon="git-compare-outline" title="Compare listings" sub={`${state.compare.length} selected`} onPress={go('/compare')} />
-          {isStaff && <Item icon="briefcase-outline" title="Agent desk" sub="Leads, enquiries and site visits" onPress={go('/agent-desk')} />}
+          {isStaff && <Item icon="briefcase-outline" title="Admin panel" sub="Leads, listing review and users" onPress={go('/admin')} />}
         </View>
 
         <Text style={st.group}>Company</Text>
@@ -75,7 +75,7 @@ export default function Account() {
           <Item icon="logo-whatsapp" title="WhatsApp" sub={COMPANY.phone} onPress={() => whatsappUs()} />
           <Item icon="at-outline" title="Email" sub={COMPANY.email} onPress={() => emailUs()} />
         </View>
-        {user && !isStaff && <Text style={st.hint}>India Residential staff: ask the site admin to mark your account as app staff to open the agent desk.</Text>}
+        {user && !isStaff && <Text style={st.hint}>India Residential staff: ask an administrator to give your account staff access to open the admin panel.</Text>}
       </Wrap>
       <Footer />
     </Page>

@@ -21,7 +21,7 @@ import { C, F } from '../src/theme';
 //   /blog, /blog/:slug        Blog
 //   /about-us, /contact-us    Company pages
 //   /login, /register         Sign in and create account
-//   /agent-desk               Leads, enquiries and site visits for agents
+//   /admin                    Admin panel: leads, listing review, users (staff accounts)
 // Deep links: indiaresidential://properties/4, indiaresidential://listings/villas ...
 export default function RootLayout() {
   const [loaded] = useFonts({ Roboto_400Regular, Roboto_500Medium, Roboto_700Bold });
@@ -52,7 +52,8 @@ export default function RootLayout() {
           <Stack.Screen name="contact-us" options={{ title: 'Contact us' }} />
           <Stack.Screen name="login" options={{ title: 'Sign in', presentation: 'modal' }} />
           <Stack.Screen name="register" options={{ title: 'Create an account', presentation: 'modal' }} />
-          <Stack.Screen name="agent-desk" options={{ title: 'Agent desk' }} />
+          <Stack.Screen name="admin" options={{ title: 'Admin' }} />
+          <Stack.Screen name="agent-desk" options={{ title: 'Admin' }} />
         </Stack>
       </StoreProvider>
     </SafeAreaProvider>

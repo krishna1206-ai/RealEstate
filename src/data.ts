@@ -50,6 +50,7 @@ export interface Requirement {
 }
 
 export interface Enquiry {
+  id?: string;
   kind: 'Enquiry' | 'Site visit' | 'Contact';
   name: string;
   phone: string;
@@ -62,7 +63,7 @@ export interface Enquiry {
   status?: string; // follow-up status, on leads from the server
 }
 
-export interface User { id: number; username: string; name: string; email: string; mobile: string; role: Role; staff: boolean }
+export interface User { id: number; username: string; name: string; email: string; mobile: string; role: Role; staff: boolean; admin?: boolean }
 export interface Session { token: string; user: User }
 
 export const CATS: { slug: string; type: Cat | null; label: string; photo: number }[] = [
@@ -131,9 +132,14 @@ export interface State {
   compare: number[];
   session: Session | null;
   outbox: Outbox[]; // submissions waiting for the server
+  mine: LocalListing[]; // demo mode only
+  leadStatus: Record<string, string>; // demo mode only: follow-up status by lead id
 }
 
-export const EMPTY: State = { reqs: [], enq: [], favs: [], compare: [], session: null, outbox: [] };
+/** A listing added in demo mode, kept on this device only. */
+export interface LocalListing { p: Property; review: 'pending' | 'live' | 'rejected'; by: string; at: string }
+
+export const EMPTY: State = { reqs: [], enq: [], favs: [], compare: [], session: null, outbox: [], mine: [], leadStatus: {} };
 
 export const START_REQ: Requirement = {
   id: 'draft', name: '', phone: '', city: 'Chennai', areas: [], min: 0, max: 0, bhk: '',

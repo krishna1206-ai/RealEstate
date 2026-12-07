@@ -16,13 +16,13 @@ export default function Login() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const done = () => (next ? router.replace(next as never) : router.canGoBack() ? router.back() : router.replace('/account'));
+  const done = (staff: boolean) => (staff ? router.replace('/admin') : next ? router.replace(next as never) : router.canGoBack() ? router.back() : router.replace('/account'));
   const submit = async () => {
     if (!id.trim() || !pw) { setErr('Enter your username or email and password.'); return; }
     setBusy(true);
-    const e = await login(id, pw);
+    const r = await login(id, pw);
     setBusy(false);
-    if (e) setErr(e); else done();
+    if (r.error) setErr(r.error); else done(!!r.user?.staff);
   };
 
   return (

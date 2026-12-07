@@ -259,3 +259,22 @@ export async function submitListing(l: NewListing, photos: Photo[], token: strin
   onStep?.('Sending listing…');
   return post<{ id: number; status: string }>('/listings', { ...l, photos: ids }, token);
 }
+
+/* ---------------------------------------------------------------- admin side (staff accounts) */
+
+export const LEAD_STATUSES = ['New', 'Called', 'Site visit booked', 'Closed'] as const;
+export const apiLeadStatus = (token: string, id: number, status: string) => post<{ id: number; status: string }>(`/leads/${id}`, { status }, token);
+
+export interface Submitter { username: string; mobile: string; email: string; builder: string; status: string }
+export interface Pending { p: Property; sub: Submitter }
+export const apiPending = (token: string) =>
+  get<(Feed['items'][0] & { desc: string; address: string; gallery: string[]; sub: Submitter })[]>(`${IR}/pending`, token).then(rows =>
+    rows.map(r => {
+      const p = toProperty({ ...r, f: [], imgAlt: '', link: '' });
+      return { p: { ...p, desc: r.desc, address: r.address, photos: r.gallery }, sub: r.sub };
+    }));
+export const apiReview = (token: string, id: number, action: 'publish' | 'reject') => post<{ id: number; status: string }>(`/pending/${id}`, { action }, token);
+
+export interface AppUser extends User { registered: string }
+export const apiUsers = (token: string) => get<AppUser[]>(`${IR}/users`, token);
+export const apiSetStaff = (token: string, id: number, staff: boolean) => post<AppUser>(`/users/${id}`, { staff }, token);

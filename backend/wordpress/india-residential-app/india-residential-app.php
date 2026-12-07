@@ -307,6 +307,7 @@ function ir_app_user_json($user) {
 		'mobile'   => (string) get_user_meta($user->ID, 'ir_app_mobile', true),
 		'role'     => (string) (get_user_meta($user->ID, 'ir_app_role', true) ?: 'Buyer'),
 		'staff'    => ir_app_is_staff($user),
+		'admin'    => user_can($user, 'manage_options'),
 	];
 }
 
@@ -768,3 +769,104 @@ add_action('admin_init', function () {
 		);
 	}, 'general', 'default', ['label_for' => 'ir_app_notify_email']);
 });
+
+/* -------------------------------------------------------------------------
+ * Admin side of the app: lead status, listing review, users
+ * ---------------------------------------------------------------------- */
+
+const IR_APP_STATUSES = ['New', 'Called', 'Site visit booked', 'Closed'];
+
+function ir_app_perm_staff(WP_REST_Request $r) {
+	$u = ir_app_user($r);
+	if (!$u) {
+		return ir_app_error('ir_auth', 'Please sign in.', 401);
+	}
+	return ir_app_is_staff($u) ? true : ir_app_error('ir_forbidden', 'Staff accounts only.', 403);
+}
+
+function ir_app_perm_admin(WP_REST_Request $r) {
+	$u = ir_app_user($r);
+	if (!$u) {
+		return ir_app_error('ir_auth', 'Please sign in.', 401);
+	}
+	return user_can($u, 'manage_options') ? true : ir_app_error('ir_forbidden', 'Administrators only.', 403);
+}
+
+add_action('rest_api_init', function () {
+	register_rest_route(IR_APP_NS, '/leads/(?P<id>\d+)', ['methods' => 'POST', 'permission_callback' => 'ir_app_perm_staff', 'callback' => 'ir_app_lead_status']);
+	register_rest_route(IR_APP_NS, '/pending', ['methods' => 'GET', 'permission_callback' => 'ir_app_perm_staff', 'callback' => 'ir_app_pending']);
+	register_rest_route(IR_APP_NS, '/pending/(?P<id>\d+)', ['methods' => 'POST', 'permission_callback' => 'ir_app_perm_staff', 'callback' => 'ir_app_review']);
+	register_rest_route(IR_APP_NS, '/users', ['methods' => 'GET', 'permission_callback' => 'ir_app_perm_staff', 'callback' => 'ir_app_users']);
+	register_rest_route(IR_APP_NS, '/users/(?P<id>\d+)', ['methods' => 'POST', 'permission_callback' => 'ir_app_perm_admin', 'callback' => 'ir_app_set_staff']);
+});
+
+function ir_app_lead_status(WP_REST_Request $req) {
+	$p = get_post((int) $req['id']);
+	if (!$p || !in_array($p->post_type, ['ir_requirement', 'ir_enquiry'], true)) {
+		return ir_app_error('ir_not_found', 'Lead not found.', 404);
+	}
+	$status = (string) $req['status'];
+	if (!in_array($status, IR_APP_STATUSES, true)) {
+		return ir_app_error('ir_invalid', 'Unknown status.');
+	}
+	update_post_meta($p->ID, 'ir_status', $status);
+	return ['id' => $p->ID, 'status' => $status];
+}
+
+function ir_app_pending() {
+	if (!post_type_exists(IR_APP_PROPERTY)) {
+		return [];
+	}
+	$posts = get_posts(['post_type' => IR_APP_PROPERTY, 'post_status' => 'pending', 'numberposts' => 100, 'orderby' => 'date', 'order' => 'DESC']);
+	return array_map(function ($p) {
+		$out  = ir_app_compact($p);
+		$sub  = get_post_meta($p->ID, 'ir_app_submitted', true);
+		$user = get_user_by('id', $p->post_author);
+		$out['desc']    = wp_strip_all_tags($p->post_content);
+		$out['address'] = (string) get_post_meta($p->ID, 'property_address', true);
+		$out['gallery'] = array_values(array_filter(array_map(function ($id) {
+			return ir_app_image_url($id, 'large');
+		}, ir_app_gallery_ids($p->ID))));
+		$out['sub']     = [
+			'username' => $user ? $user->user_login : '',
+			'mobile'   => $user ? (string) get_user_meta($user->ID, 'ir_app_mobile', true) : '',
+			'email'    => $user ? $user->user_email : '',
+			'builder'  => is_array($sub) ? (string) ($sub['builder'] ?? '') : '',
+			'status'   => is_array($sub) ? (string) ($sub['status'] ?? '') : '',
+		];
+		return $out;
+	}, $posts);
+}
+
+function ir_app_review(WP_REST_Request $req) {
+	$p = get_post((int) $req['id']);
+	if (!$p || $p->post_type !== IR_APP_PROPERTY || $p->post_status !== 'pending') {
+		return ir_app_error('ir_not_found', 'No pending listing with that id.', 404);
+	}
+	$action = (string) $req['action'];
+	if ($action === 'publish') {
+		wp_update_post(['ID' => $p->ID, 'post_status' => 'publish']);
+	} elseif ($action === 'reject') {
+		wp_trash_post($p->ID); // recoverable from Trash in WP admin
+	} else {
+		return ir_app_error('ir_invalid', 'Action must be publish or reject.');
+	}
+	ir_app_flush_feed();
+	return ['id' => $p->ID, 'status' => $action === 'publish' ? 'publish' : 'trash'];
+}
+
+function ir_app_users() {
+	$users = get_users(['number' => 300, 'orderby' => 'registered', 'order' => 'DESC']);
+	return array_map(function ($u) {
+		return array_merge(ir_app_user_json($u), ['registered' => mysql2date('Y-m-d', $u->user_registered)]);
+	}, $users);
+}
+
+function ir_app_set_staff(WP_REST_Request $req) {
+	$u = get_user_by('id', (int) $req['id']);
+	if (!$u) {
+		return ir_app_error('ir_not_found', 'User not found.', 404);
+	}
+	update_user_meta($u->ID, 'ir_app_staff', $req['staff'] ? '1' : '0');
+	return ir_app_user_json(get_user_by('id', $u->ID));
+}

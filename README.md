@@ -31,7 +31,7 @@ Routes follow website-style paths, and work as deep links (`indiaresidential://p
 | `/blog`, `/blog/:slug` | Buyer guides |
 | `/about-us`, `/contact-us` | Company pages |
 | `/login`, `/register` | Sign in and create account (Buyer, Owner, Agent, Builder) |
-| `/agent-desk` | Customer requirements with their best-fitting listings, enquiries and site visits (staff accounts) |
+| `/admin` | Admin panel (staff accounts): leads with follow-up status, review of submitted listings, users and staff access. `/agent-desk` redirects here |
 
 ## Code layout
 
@@ -52,7 +52,8 @@ The backend is the client's own WordPress site. The app reads and writes through
 | Listings, photos, descriptions | Yes, from the public WordPress API | Yes |
 | Prices, sizes, bedrooms | No: shown as "Price on request" | Yes |
 | Requirements, enquiries, site visits | Kept on the phone and sent once the plugin is live; WhatsApp offered meanwhile | Saved in WP admin and emailed to the team |
-| Accounts, Add Listing, agent desk | Not available | Yes |
+| Accounts, Add Listing | Not available | Yes |
+| Admin panel | Demo login `admin` / `password`, showing only data entered on that device | Real leads, listing review and users; sign in with a WordPress admin or staff account. The demo login switches off |
 
 To point the app at another site (for example a staging copy), set `EXPO_PUBLIC_API_URL`, e.g. `EXPO_PUBLIC_API_URL=https://staging.example.com/wp-json`.
 
