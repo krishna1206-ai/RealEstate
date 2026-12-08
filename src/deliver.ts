@@ -1,18 +1,19 @@
 import { reportError } from './api';
-import { whatsappUs } from './contact';
-import { ask, notify } from './notify';
+import { notify } from './notify';
 import { Sent } from './store';
 
 /**
- * Sends a form to the server and tells the user what happened. When the server cannot be reached the form
- * is kept in the outbox, and the user can send the same text on WhatsApp instead of waiting.
+ * Sends a form to the server. Returns 'sent', or 'queued' when the server could not be reached (the app keeps it and
+ * sends it later). On a real error (for example an invalid number) it shows the reason and returns null, so the form stays.
+ * Screens show the result in place of the form with <Done>.
  */
-export async function deliver(send: () => Promise<Sent>, ok: [string, string], whatsapp: string, onOk?: () => void) {
+export async function sendForm(send: () => Promise<Sent>): Promise<Sent | null> {
   try {
-    if ((await send()) === 'sent') return notify(ok[0], ok[1], onOk);
-    ask('Saved on this phone', 'We could not send this to our team just now, so the app will send it automatically later. You can also send it on WhatsApp now.', 'Send on WhatsApp', () => whatsappUs(whatsapp));
+    return await send();
   } catch (e) {
-    reportError('send form', e instanceof Error ? e.message : String(e));
-    notify('Could not send', e instanceof Error ? e.message : 'Please try again.');
+    const msg = e instanceof Error ? e.message : 'Please try again.';
+    reportError('send form', msg);
+    notify('Could not send', msg);
+    return null;
   }
 }

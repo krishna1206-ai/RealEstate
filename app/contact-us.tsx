@@ -1,33 +1,42 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Btn, Field, Note, Page, Panel, Title, Wrap } from '../src/components/ui';
+import Done from '../src/components/Done';
+import { Btn, Field, Panel, Title, Wrap, Page } from '../src/components/ui';
 import { callUs, emailUs, openMaps, whatsappUs } from '../src/contact';
 import { COMPANY } from '../src/data';
-import { deliver } from '../src/deliver';
+import { sendForm } from '../src/deliver';
 import { notify } from '../src/notify';
-import { useStore } from '../src/store';
+import { Sent, useStore } from '../src/store';
 import { C, F } from '../src/theme';
 
 export default function Contact() {
   const { width } = useWindowDimensions();
   const { addEnq, draft, user } = useStore();
-  const [name, setName] = useState(draft.name || user?.username || '');
+  const [name, setName] = useState(draft.name || user?.name || '');
   const [phone, setPhone] = useState(draft.phone || user?.mobile || '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [subject, setSubject] = useState('');
   const [msg, setMsg] = useState('');
   const wide = width >= 900;
+  // Once sent, the form is replaced by a confirmation on this page.
+  const [done, setDone] = useState<{ state: Sent; phone: string; wa: string } | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const send = () => {
+  const send = async () => {
     if (!name.trim() || phone.replace(/\D/g, '').length < 10 || !msg.trim()) {
       notify('Almost there', 'Enter your name, a 10-digit mobile number and a message.');
       return;
     }
+    if (busy) return;
     const text = (subject.trim() ? `${subject.trim()}: ` : '') + msg.trim();
-    deliver(() => addEnq({ kind: 'Contact', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: null, msg: text }),
-      ['Thank you', 'Your message has reached our team. We usually reply within one working day.'], `${text} ${name.trim()}, ${phone.trim()}`);
-    setMsg(''); setSubject('');
+    setBusy(true);
+    const r = await sendForm(() => addEnq({ kind: 'Contact', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: null, msg: text }));
+    setBusy(false);
+    if (r) {
+      setDone({ state: r, phone: phone.trim(), wa: `${text} ${name.trim()}, ${phone.trim()}` });
+      setMsg(''); setSubject('');
+    }
   };
 
   return (
@@ -37,16 +46,24 @@ export default function Contact() {
           <Title sub="Use the form below to contact us, or reach an advisor directly.">Contact us</Title>
           <View style={[{ gap: 24 }, wide && { flexDirection: 'row', alignItems: 'flex-start' }]}>
             <View style={{ flex: 1 }}>
-              <View style={st.row}>
-                <Field label="Your name" value={name} onChangeText={setName} autoComplete="name" />
-                <Field label="Your phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" />
-              </View>
-              <View style={st.row}>
-                <Field label="Your email" unit="optional" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-                <Field label="Subject" unit="optional" value={subject} onChangeText={setSubject} />
-              </View>
-              <Field label="Message" value={msg} onChangeText={setMsg} multiline />
-              <Btn title="Send" onPress={send} style={{ marginTop: 16, alignSelf: 'flex-start', minWidth: 140 }} />
+              {done ? (
+                <Done state={done.state} title="Thank you, your message is sent"
+                  lines={['Your message has reached our team. We usually reply within one working day.', `If we need to, we will call you on ${done.phone}.`]}
+                  whatsapp={done.wa} again="Send another message" onAgain={() => setDone(null)} />
+              ) : (
+                <>
+                  <View style={st.row}>
+                    <Field label="Your name" value={name} onChangeText={setName} autoComplete="name" />
+                    <Field label="Your phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" />
+                  </View>
+                  <View style={st.row}>
+                    <Field label="Your email" unit="optional" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+                    <Field label="Subject" unit="optional" value={subject} onChangeText={setSubject} />
+                  </View>
+                  <Field label="Message" value={msg} onChangeText={setMsg} multiline />
+                  <Btn title={busy ? 'Sending…' : 'Send'} onPress={send} disabled={busy} style={{ marginTop: 16, alignSelf: 'flex-start', minWidth: 140 }} />
+                </>
+              )}
             </View>
             <View style={wide ? { width: 380 } : undefined}>
               {COMPANY.offices.map(o => (

@@ -11,9 +11,10 @@ import { amenIcon, COMPANY, Property } from '../../src/data';
 import {
   baths, bathsRange, bedsRange, bhkTxt, configTxt, fromPrice, inr, match, money, nextDays, placeTxt, priceRange, propRef, sizeRange, statusTxt,
 } from '../../src/match';
-import { deliver } from '../../src/deliver';
+import Done from '../../src/components/Done';
+import { sendForm } from '../../src/deliver';
 import { notify } from '../../src/notify';
-import { useStore } from '../../src/store';
+import { Sent, useStore } from '../../src/store';
 import { C, F } from '../../src/theme';
 
 const TIMES = ['10:00 AM', '11:00 AM', '12:00 PM', '2:00 PM', '3:00 PM', '4:00 PM', '5:00 PM', '6:00 PM'];
@@ -50,6 +51,10 @@ export default function PropertyDetail() {
   const [phone, setPhone] = useState(draft.phone || user?.mobile || '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [msg, setMsg] = useState('');
+  // After sending, the form is replaced by a confirmation that shows what was sent.
+  const [visitDone, setVisitDone] = useState<{ state: Sent; day: string; time: string; phone: string; wa: string } | null>(null);
+  const [msgDone, setMsgDone] = useState<{ state: Sent; phone: string; wa: string } | null>(null);
+  const [busy, setBusy] = useState<'' | 'visit' | 'msg'>('');
 
   if (!p && (fetching || loading)) {
     return (
@@ -99,17 +104,20 @@ export default function PropertyDetail() {
     }
     return true;
   };
-  const book = () => {
-    if (!valid()) return;
-    deliver(() => addEnq({ kind: 'Site visit', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: p.id, day, time }),
-      ['Site visit requested', `${day} at ${time}. Our advisor will call to confirm.`], `Hi, I would like to visit ${p.name} (ref ${propRef(p)}) on ${day} at ${time}. ${name.trim()}, ${phone.trim()}`);
+  const book = async () => {
+    if (!valid() || busy) return;
+    setBusy('visit');
+    const r = await sendForm(() => addEnq({ kind: 'Site visit', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: p.id, day, time }));
+    setBusy('');
+    if (r) setVisitDone({ state: r, day, time, phone: phone.trim(), wa: `Hi, I would like to visit ${p.name} (ref ${propRef(p)}) on ${day} at ${time}. ${name.trim()}, ${phone.trim()}` });
   };
-  const send = () => {
-    if (!valid()) return;
+  const send = async () => {
+    if (!valid() || busy) return;
     const text = msg.trim() || pitch;
-    deliver(() => addEnq({ kind: 'Enquiry', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: p.id, msg: text }),
-      ['Message sent', 'An advisor will get back to you shortly.'], `${text} ${name.trim()}, ${phone.trim()}`);
-    setMsg('');
+    setBusy('msg');
+    const r = await sendForm(() => addEnq({ kind: 'Enquiry', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: p.id, msg: text }));
+    setBusy('');
+    if (r) { setMsgDone({ state: r, phone: phone.trim(), wa: `${text} ${name.trim()}, ${phone.trim()}` }); setMsg(''); }
   };
   const compare = () => {
     const r = toggleCompare(p.id);
@@ -117,7 +125,11 @@ export default function PropertyDetail() {
     else if (r === 'added' && state.compare.length >= 1) router.push('/compare');
   };
 
-  const contactBox = (
+  const contactBox = msgDone ? (
+    <Done state={msgDone.state} title="Message sent"
+      lines={[`About ${p.name} (ref ${propRef(p)}).`, `An advisor will call you back on ${msgDone.phone} shortly.`]}
+      whatsapp={msgDone.wa} again="Send another message" onAgain={() => setMsgDone(null)} />
+  ) : (
     <Panel>
       <Text style={st.h3}>Contact the agent</Text>
       <Text style={st.muted}>Mention ref {propRef(p)} when you call.</Text>
@@ -129,7 +141,7 @@ export default function PropertyDetail() {
       <Field label="Mobile" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" />
       <Field label="Email" unit="optional" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
       <Field label="Message" value={msg} onChangeText={setMsg} multiline placeholder={pitch} />
-      <Btn title="Send message" onPress={send} style={{ marginTop: 14 }} />
+      <Btn title={busy === 'msg' ? 'Sending…' : 'Send message'} onPress={send} disabled={!!busy} style={{ marginTop: 14 }} />
     </Panel>
   );
 
@@ -238,6 +250,11 @@ export default function PropertyDetail() {
             {priced && <Section title="EMI calculator"><Emi price={fromPrice(p)} /></Section>}
 
             <Section title="Schedule a site visit">
+              {visitDone ? (
+                <Done state={visitDone.state} title="Site visit requested"
+                  lines={[`${visitDone.day} at ${visitDone.time}`, p.name, `Our advisor will call you on ${visitDone.phone} to confirm.`]}
+                  whatsapp={visitDone.wa} again="Book another visit" onAgain={() => setVisitDone(null)} />
+              ) : (<>
               <Label>Day</Label>
               <ChipRow>{days.map(d => <Chip key={d} label={d} on={day === d} onPress={() => setDay(d)} />)}</ChipRow>
               <Label>Time</Label>
@@ -246,7 +263,8 @@ export default function PropertyDetail() {
                 <Field label="Your name" value={name} onChangeText={setName} autoComplete="name" />
                 <Field label="Mobile" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" />
               </View>
-              <Btn title="Request site visit" icon="calendar-outline" onPress={book} style={{ alignSelf: 'flex-start', marginTop: 14 }} />
+              <Btn title={busy === 'visit' ? 'Sending…' : 'Request site visit'} icon="calendar-outline" onPress={book} disabled={!!busy} style={{ alignSelf: 'flex-start', marginTop: 14 }} />
+              </>)}
             </Section>
 
             {!wide && <View style={{ marginTop: 28 }}>{contactBox}</View>}
