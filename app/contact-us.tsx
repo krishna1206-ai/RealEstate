@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Footer } from '../src/components/Chrome';
 import { Btn, Field, Note, Page, Panel, Title, Wrap } from '../src/components/ui';
 import { callUs, emailUs, openMaps, whatsappUs } from '../src/contact';
 import { COMPANY } from '../src/data';
@@ -70,7 +69,6 @@ export default function Contact() {
             </View>
           </View>
         </Wrap>
-        <Footer />
       </Page>
     </KeyboardAvoidingView>
   );

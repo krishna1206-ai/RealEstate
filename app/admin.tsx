@@ -67,6 +67,7 @@ export default function Admin() {
   const [lStatus, setLStatus] = useState<Review | ''>('pending');
   const [q, setQ] = useState('');
   const [list, setList] = useState<Property[]>([]);
+  const [total, setTotal] = useState(0);
   const [listBusy, setListBusy] = useState(false);
   const [sync, setSync] = useState<SyncInfo | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -92,10 +93,15 @@ export default function Admin() {
     }
   }, [live, token, user?.admin]);
 
-  const loadList = useCallback(async (status: Review | '', term: string) => {
+  /** First page of a filter, or the next page when more is true. */
+  const loadList = useCallback(async (status: Review | '', term: string, more = false, have = 0) => {
     if (!live || !token) return;
     setListBusy(true);
-    try { setList(await apiAdminListings(token, { status, q: term.trim() })); }
+    try {
+      const r = await apiAdminListings(token, { status, q: term.trim(), offset: more ? have : 0 });
+      setTotal(r.total);
+      setList(xs => (more ? [...xs, ...r.items.filter(p => !xs.some(x => x.id === p.id))] : r.items));
+    }
     catch (e) { setErr(e instanceof Error ? e.message : 'Could not load listings.'); }
     finally { setListBusy(false); }
   }, [live, token]);
@@ -149,7 +155,9 @@ export default function Admin() {
     if (!token) return;
     try {
       const np = await apiSetListing(token, p.id, patch);
-      setList(xs => (lStatus && np.review !== lStatus ? xs.filter(x => x.id !== p.id) : xs.map(x => (x.id === p.id ? np : x))));
+      const leaves = !!lStatus && np.review !== lStatus;
+      setList(xs => (leaves ? xs.filter(x => x.id !== p.id) : xs.map(x => (x.id === p.id ? np : x))));
+      if (leaves) setTotal(n => n - 1);
       refresh(); load();
     } catch (e) { failed(e); }
   };
@@ -159,6 +167,7 @@ export default function Admin() {
     try {
       await apiDeleteListing(token, p.id);
       setList(xs => xs.filter(x => x.id !== p.id));
+      setTotal(n => n - 1);
       refresh(); load();
     } catch (e) { failed(e); }
   });
@@ -363,10 +372,17 @@ export default function Admin() {
                 <Btn small title="Search" icon="search" onPress={() => loadList(lStatus, q)} />
               </View>
             </View>
-            {listBusy ? <ActivityIndicator color={C.red} style={{ marginBottom: 16 }} /> : null}
+            {list.length ? (
+              <Text style={[st.meta, { marginTop: 0, marginBottom: 10 }]}>
+                {total.toLocaleString('en-IN')} {lStatus === 'published' ? 'live' : lStatus === 'pending' ? 'waiting for review' : lStatus === 'rejected' ? 'not approved' : ''} listing{total === 1 ? '' : 's'}{q.trim() ? ` matching “${q.trim()}”` : ''}, newest first. Showing {list.length.toLocaleString('en-IN')}.
+              </Text>
+            ) : null}
             {list.length ? <View style={st.grid}>{list.map(listingCard)}</View>
               : !listBusy ? <Empty>{lStatus === 'pending' && !q ? 'Nothing to review. Listings that owners and agents add appear here before they go live.' : 'No listing matches.'}</Empty> : null}
-            {list.length >= 300 ? <Text style={st.meta}>Showing the newest 300. Search to find others.</Text> : null}
+            {listBusy ? <ActivityIndicator color={C.red} style={{ marginVertical: 16 }} /> : null}
+            {!listBusy && list.length < total ? (
+              <Btn kind="outline" title={`Show more (${(total - list.length).toLocaleString('en-IN')} more)`} onPress={() => loadList(lStatus, q, true, list.length)} style={{ alignSelf: 'center', marginTop: 20 }} />
+            ) : null}
           </>
         )}
 

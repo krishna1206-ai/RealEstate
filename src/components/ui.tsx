@@ -122,8 +122,10 @@ export const Wrap = ({ children, style }: { children: React.ReactNode; style?: V
   <View style={[{ width: '100%', maxWidth: MAXW, alignSelf: 'center', paddingHorizontal: 16 }, style]}>{children}</View>
 );
 
-export const Page = ({ children, ...rest }: ScrollViewProps & { children: React.ReactNode }) => (
-  <ScrollView style={{ flex: 1, backgroundColor: C.bg }} keyboardShouldPersistTaps="handled" {...rest}>{children}</ScrollView>
+export const Page = ({ children, contentContainerStyle, ...rest }: ScrollViewProps & { children: React.ReactNode }) => (
+  <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={[{ paddingBottom: 32 }, contentContainerStyle]} keyboardShouldPersistTaps="handled" {...rest}>
+    {children}
+  </ScrollView>
 );
 
 /** Responsive grid: as many columns of at least `min` px as fit. */

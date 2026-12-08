@@ -1,7 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import { Image, StyleSheet, Text } from 'react-native';
-import { Footer } from '../../src/components/Chrome';
 import { Btn, Empty, Page, Wrap } from '../../src/components/ui';
 import { postBySlug } from '../../src/blog';
 import { photoUri } from '../../src/data';
@@ -30,7 +29,6 @@ export default function BlogPost() {
         )}
         <Btn title="Post your requirement" onPress={() => router.push('/post-requirement')} style={{ alignSelf: 'flex-start', marginTop: 28 }} />
       </Wrap>
-      <Footer />
     </Page>
   );
 }

@@ -3,8 +3,8 @@ import { Href, useRouter } from 'expo-router';
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CATS, COMPANY, LINKS, SOCIAL } from '../data';
-import { callUs, emailUs, openUrl, whatsappUs } from '../contact';
+import { COMPANY } from '../data';
+import { callUs } from '../contact';
 import { useStore } from '../store';
 import { C, F, MAXW } from '../theme';
 
@@ -89,61 +89,11 @@ const MenuLink = ({ label, onPress }: { label: string; onPress: () => void }) =>
   <Pressable onPress={onPress} style={st.menuLink} accessibilityRole="link"><Text style={st.menuTxt}>{label}</Text></Pressable>
 );
 
-/** Dark footer with the reference site's three columns. */
-export function Footer() {
-  const router = useRouter();
-  const L = ({ t, h, onPress }: { t: string; h?: Href; onPress?: () => void }) => (
-    <Pressable onPress={onPress ?? (() => h && router.push(h))} accessibilityRole="link"><Text style={st.fLink}>{t}</Text></Pressable>
-  );
-  return (
-    <View style={st.footer}>
-      <View style={st.fIn}>
-        <View style={st.fCol}>
-          <Logo light />
-          <Text style={st.fTag}>{COMPANY.tagline}.</Text>
-          <View style={st.social}>
-            {SOCIAL.map(x => (
-              <Pressable key={x.url} onPress={() => openUrl(x.url)} style={st.socialBtn} accessibilityLabel={x.label} accessibilityRole="link">
-                <Ionicons name={x.icon} size={18} color={C.white} />
-              </Pressable>
-            ))}
-            <Pressable onPress={() => whatsappUs()} style={st.socialBtn} accessibilityLabel="WhatsApp" accessibilityRole="link">
-              <Ionicons name="logo-whatsapp" size={18} color={C.white} />
-            </Pressable>
-          </View>
-        </View>
-        <View style={st.fCol}>
-          <Text style={st.fHead}>Company</Text>
-          <L t="About us" h="/about-us" />
-          <L t="Contact us" h="/contact-us" />
-          <L t="Blog" h="/blog" />
-          {LINKS.map(l => <L key={l.url} t={l.label} onPress={() => openUrl(l.url)} />)}
-        </View>
-        <View style={st.fCol}>
-          <Text style={st.fHead}>Properties</Text>
-          {CATS.slice(1).map(c => <L key={c.slug} t={c.label} h={`/listings/${c.slug}`} />)}
-          <L t="Post your requirement" h="/post-requirement" />
-        </View>
-        <View style={st.fCol}>
-          <Text style={st.fHead}>Contact</Text>
-          {COMPANY.offices.map(o => <Text key={o.city} style={st.fTxt}>{o.address}</Text>)}
-          <L t={COMPANY.phone} onPress={callUs} />
-          <L t={COMPANY.email} onPress={() => emailUs()} />
-          <L t="indiaresidential.com" onPress={() => openUrl(COMPANY.website)} />
-        </View>
-      </View>
-      <Text style={st.fCopy}>© {new Date().getFullYear()} {COMPANY.name}. All rights reserved.</Text>
-    </View>
-  );
-}
-
 const st = StyleSheet.create({
   bar: { backgroundColor: C.bg, borderBottomWidth: 1, borderColor: C.line, paddingBottom: 10 },
   barIn: { width: '100%', maxWidth: MAXW, alignSelf: 'center', paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 16 },
   logoMark: { width: 34, height: 34, borderRadius: 4 },
   logoTxt: { fontSize: 19, fontFamily: F.b, color: C.white, letterSpacing: -0.3 },
-  social: { flexDirection: 'row', gap: 8, marginTop: 14 },
-  socialBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
   menu: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: 12 },
   menuLink: { paddingHorizontal: 10, paddingVertical: 10 },
   menuTxt: { fontSize: 15, fontFamily: F.m, color: C.ink },
@@ -152,12 +102,4 @@ const st = StyleSheet.create({
   phoneTxt: { fontSize: 14, fontFamily: F.m, color: C.ink },
   add: { borderWidth: 1, borderColor: C.red, borderRadius: 4, paddingHorizontal: 12, paddingVertical: 8 },
   addTxt: { color: C.red, fontFamily: F.m, fontSize: 14 },
-  footer: { backgroundColor: C.dark, paddingTop: 36, paddingBottom: 24, marginTop: 40 },
-  fIn: { width: '100%', maxWidth: MAXW, alignSelf: 'center', paddingHorizontal: 16, flexDirection: 'row', flexWrap: 'wrap', gap: 28 },
-  fCol: { flexGrow: 1, flexBasis: 200, gap: 8 },
-  fHead: { color: C.white, fontFamily: F.b, fontSize: 16, marginBottom: 4 },
-  fTag: { color: '#b9c2cc', fontFamily: F.r, fontSize: 14, marginTop: 10, lineHeight: 21 },
-  fLink: { color: '#d6dbe0', fontFamily: F.r, fontSize: 14, paddingVertical: 3 },
-  fTxt: { color: '#b9c2cc', fontFamily: F.r, fontSize: 14, lineHeight: 20 },
-  fCopy: { color: '#8a939c', fontFamily: F.r, fontSize: 13, textAlign: 'center', marginTop: 28, paddingHorizontal: 16 },
 });

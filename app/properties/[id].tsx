@@ -2,15 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Footer } from '../../src/components/Chrome';
 import Emi from '../../src/components/Emi';
 import Gallery from '../../src/components/Gallery';
-import PropertyCard, { matchColor, Reasons } from '../../src/components/PropertyCard';
-import { Badge, Btn, Chip, ChipRow, Chips, Empty, Field, Grid, IconBtn, Label, Note, Page, Panel, Wrap } from '../../src/components/ui';
+import { matchColor, Reasons } from '../../src/components/PropertyCard';
+import { Badge, Btn, Chip, ChipRow, Chips, Empty, Field, IconBtn, Label, Note, Page, Panel, Wrap } from '../../src/components/ui';
 import { callUs, openMaps, openUrl, shareText, whatsappUs } from '../../src/contact';
 import { amenIcon, COMPANY, Property } from '../../src/data';
 import {
-  baths, bathsRange, bedsRange, bhkTxt, configTxt, fromPrice, inCity, inr, match, money, nextDays, placeTxt, priceRange, propRef, sizeRange, statusTxt,
+  baths, bathsRange, bedsRange, bhkTxt, configTxt, fromPrice, inr, match, money, nextDays, placeTxt, priceRange, propRef, sizeRange, statusTxt,
 } from '../../src/match';
 import { deliver } from '../../src/deliver';
 import { notify } from '../../src/notify';
@@ -35,7 +34,7 @@ export default function PropertyDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { byId, draft, state, toggleFav, toggleCompare, addEnq, props, user, loadDetail, loading } = useStore();
+  const { byId, draft, state, toggleFav, toggleCompare, addEnq, user, loadDetail, loading } = useStore();
   const p = byId(Number(id));
   const [fetching, setFetching] = useState(true);
   useEffect(() => {
@@ -76,7 +75,6 @@ export default function PropertyDetail() {
   const m = match(draft, p);
   const fav = state.favs.includes(p.id);
   const cmp = state.compare.includes(p.id);
-  const similar = props.filter(x => x.id !== p.id && x.type === p.type && x.tag !== 'Sold' && (p.city ? inCity(x, p.city) : x.state === p.state)).slice(0, 3);
   const pitch = `I'm interested in ${p.name} (ref ${propRef(p)}).`;
   const priced = p.configs.some(c => c.price);
   const photos = p.photos.length ? p.photos : [p.img];
@@ -256,14 +254,7 @@ export default function PropertyDetail() {
           {wide && <View style={{ width: 360 }}>{contactBox}</View>}
         </View>
 
-        {similar.length ? (
-          <View style={{ marginTop: 36 }}>
-            <Text style={[st.h2, { marginBottom: 14 }]}>Similar listings</Text>
-            <Grid>{similar.map(x => <PropertyCard key={x.id} p={x} m={match(draft, x)} />)}</Grid>
-          </View>
-        ) : null}
       </Wrap>
-      <Footer />
     </Page>
   );
 }

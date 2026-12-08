@@ -269,11 +269,15 @@ export const apiLeadStatus = (token: string, kind: 'requirements' | 'enquiries',
 export const apiDeleteLead = (token: string, kind: 'requirements' | 'enquiries', id: string) =>
   api<{ id: number }>(`/admin/${kind}/${id}`, 'DELETE', undefined, token);
 
-export const apiAdminListings = (token: string, opts: { status?: Review | ''; q?: string } = {}) => {
+/** One page of listings in any status, newest first (waiting for review on top), with the total that match. */
+export const apiAdminListings = (token: string, opts: { status?: Review | ''; q?: string; offset?: number; limit?: number } = {}) => {
   const qs = new URLSearchParams();
   if (opts.status) qs.set('status', opts.status);
   if (opts.q) qs.set('q', opts.q);
-  return api<Property[]>(`/admin/listings?${qs}`, 'GET', undefined, token).then(xs => xs.map(fromApi));
+  qs.set('offset', String(opts.offset ?? 0));
+  qs.set('limit', String(opts.limit ?? 60));
+  return api<{ total: number; items: Property[] }>(`/admin/listings?${qs}`, 'GET', undefined, token)
+    .then(r => ({ total: r.total, items: r.items.map(fromApi) }));
 };
 export const apiSetListing = (token: string, id: number, patch: { status?: Review; featured?: boolean; tag?: string }) =>
   api<Property>(`/admin/listings/${id}`, 'PATCH', patch, token).then(fromApi);

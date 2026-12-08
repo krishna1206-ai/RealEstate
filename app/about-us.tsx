@@ -1,7 +1,6 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Footer } from '../src/components/Chrome';
 import { Btn, Grid, Note, P, Page, Title, Wrap } from '../src/components/ui';
 import { COMPANY, photoUri } from '../src/data';
 import { useStore } from '../src/store';
@@ -66,7 +65,6 @@ export default function About() {
         </View>
         <Note>Figures are counted live from the listings on indiaresidential.com.</Note>
       </Wrap>
-      <Footer />
     </Page>
   );
 }

@@ -1,7 +1,6 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Footer } from '../../src/components/Chrome';
 import { Grid, Page, Title, Wrap } from '../../src/components/ui';
 import { POSTS } from '../../src/blog';
 import { photoUri } from '../../src/data';
@@ -28,7 +27,6 @@ export default function Blog() {
           ))}
         </Grid>
       </Wrap>
-      <Footer />
     </Page>
   );
 }

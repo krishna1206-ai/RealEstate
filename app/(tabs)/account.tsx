@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Footer } from '../../src/components/Chrome';
 import { Btn, IconName, Page, Wrap } from '../../src/components/ui';
 import { callUs, emailUs, openUrl, whatsappUs } from '../../src/contact';
 import { COMPANY, LINKS } from '../../src/data';
@@ -78,7 +77,6 @@ export default function Account() {
         </View>
         {user && !isStaff && <Text style={st.hint}>India Residential staff: ask an administrator to give your account staff access to open the admin panel.</Text>}
       </Wrap>
-      <Footer />
     </Page>
   );
 }

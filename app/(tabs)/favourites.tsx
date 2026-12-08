@@ -1,7 +1,6 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Footer } from '../../src/components/Chrome';
 import PropertyCard from '../../src/components/PropertyCard';
 import { Btn, Empty, Grid, Page, Title, Wrap } from '../../src/components/ui';
 import { Property } from '../../src/data';
@@ -40,7 +39,6 @@ export default function Favourites() {
           </View>
         )) : <Empty>No saved requirements yet. Fill in Post requirement and save it.</Empty>}
       </Wrap>
-      <Footer />
     </Page>
   );
 }

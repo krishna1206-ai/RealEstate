@@ -52,14 +52,18 @@ r.get('/listings', async (req, res) => {
   if (status) { args.push(status); where.push(`l.status = $${args.length}`); }
   const q = text(req.query.q, 80);
   if (q) { args.push(`%${q}%`); where.push(`(l.title ILIKE $${args.length} OR l.city ILIKE $${args.length} OR l.area ILIKE $${args.length} OR l.id::text = $${args.length + 1})`); args.push(q); }
-  const limit = Math.min(int(req.query.limit) || 300, 2000);
-  const { rows } = await query(
-    `SELECT l.*, u.username AS owner_username FROM listings l LEFT JOIN users u ON u.id = l.owner_id
-     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-     ORDER BY (l.status = 'pending') DESC, l.created_at DESC, l.id DESC LIMIT ${limit}`,
-    args,
-  );
-  res.json(rows.map(x => listingOut(req, x, true)));
+  const limit = Math.min(int(req.query.limit) || 60, 500);
+  const offset = int(req.query.offset);
+  const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
+  const [list, count] = await Promise.all([
+    query(
+      `SELECT l.*, u.username AS owner_username FROM listings l LEFT JOIN users u ON u.id = l.owner_id ${whereSql}
+       ORDER BY (l.status = 'pending') DESC, l.created_at DESC, l.id DESC LIMIT ${limit} OFFSET ${offset}`,
+      args,
+    ),
+    query(`SELECT COUNT(*)::int AS n FROM listings l ${whereSql}`, args),
+  ]);
+  res.json({ total: count.rows[0].n, items: list.rows.map(x => listingOut(req, x, true)) });
 });
 
 // Publish, reject, feature or tag a listing.

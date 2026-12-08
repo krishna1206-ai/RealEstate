@@ -1,7 +1,6 @@
 import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Footer } from '../components/Chrome';
 import PropertyCard from '../components/PropertyCard';
 import { Btn, Empty, Grid, Page, Select, Wrap } from '../components/ui';
 import ListStatus from '../components/ListStatus';
@@ -112,7 +111,6 @@ export default function Listings({ params, inTab }: { params: ListingParams; inT
         )}
         <Btn title="Post your requirement" kind="dark" onPress={() => router.push('/post-requirement')} style={{ alignSelf: 'center', marginTop: 14 }} />
       </Wrap>
-      <Footer />
     </Page>
   );
 }

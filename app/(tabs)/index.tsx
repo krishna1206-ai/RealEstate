@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Image, ImageBackground, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Footer } from '../../src/components/Chrome';
 import PropertyCard from '../../src/components/PropertyCard';
 import { Btn, Grid, Page, Select, Title, Wrap } from '../../src/components/ui';
 import ListStatus from '../../src/components/ListStatus';
@@ -131,7 +130,6 @@ export default function Home() {
           </View>
         ))}
       </Wrap>
-      <Footer />
     </Page>
   );
 }

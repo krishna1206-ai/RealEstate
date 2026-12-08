@@ -1,7 +1,6 @@
 import { useRouter } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Footer } from '../../src/components/Chrome';
 import PropertyCard from '../../src/components/PropertyCard';
 import { Btn, Chip, Chips, Empty, Field, Grid, Label, Note, Panel, Seg, Select, Wrap } from '../../src/components/ui';
 import ListStatus from '../../src/components/ListStatus';
@@ -127,7 +126,6 @@ export default function PostRequirement() {
           </View>
           <Btn title="Browse all listings" kind="outline" onPress={() => router.push('/listings/residential')} style={{ alignSelf: 'center', marginTop: 24 }} />
         </Wrap>
-        <Footer />
       </ScrollView>
     </KeyboardAvoidingView>
   );
