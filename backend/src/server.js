@@ -21,6 +21,7 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads'), { maxAge:
 
 const api = express.Router();
 api.use(readUser);
+api.get('/', (req, res) => res.json({ ok: true, service: 'india-residential-api', message: 'The India Residential server is running.' }));
 api.get('/health', async (req, res) => {
   await pool.query('SELECT 1');
   res.json({ ok: true, service: 'india-residential-api' });
