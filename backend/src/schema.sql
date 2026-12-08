@@ -81,3 +81,10 @@ CREATE TABLE IF NOT EXISTS enquiries (
   status     TEXT NOT NULL DEFAULT 'New' CHECK (status IN ('New', 'Called', 'Site visit booked', 'Closed')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Website sync bookkeeping (src/sync.js): last run, what came in, last error.
+CREATE TABLE IF NOT EXISTS sync_state (
+  key        TEXT PRIMARY KEY,
+  value      JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

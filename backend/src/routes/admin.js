@@ -74,6 +74,23 @@ r.patch('/listings/:id', async (req, res) => {
   res.json(listingOut(req, rows[0], true));
 });
 
+/* ------------------------------------------------------------ website sync */
+
+const { syncWebsite, syncStatus } = require('../sync');
+
+// When the website was last checked, and what came in.
+r.get('/sync', async (req, res) => res.json(await syncStatus()));
+
+// Check the website now for new and changed listings (a few seconds).
+r.post('/sync', async (req, res) => {
+  try {
+    const result = await syncWebsite();
+    res.json({ ...(await syncStatus()), ...result });
+  } catch (e) {
+    fail(502, `Could not read the website just now: ${e.message}`);
+  }
+});
+
 /* ------------------------------------------------------------ accounts (administrators) */
 
 r.get('/users', requireAdmin, async (req, res) => {

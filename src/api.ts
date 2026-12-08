@@ -278,6 +278,14 @@ export const apiAdminListings = (token: string, opts: { status?: Review | ''; q?
 export const apiSetListing = (token: string, id: number, patch: { status?: Review; featured?: boolean; tag?: string }) =>
   api<Property>(`/admin/listings/${id}`, 'PATCH', patch, token).then(fromApi);
 
+/** Listings added on indiaresidential.com are copied in by the server every few minutes; this shows when, and runs it now. */
+export interface SyncInfo {
+  at?: string; lastOk?: string; error?: string; running: boolean; everyMinutes: number;
+  added?: number; updated?: number; removed?: number; restored?: number; newTitles?: string[];
+}
+export const apiSyncStatus = (token: string) => api<SyncInfo>('/admin/sync', 'GET', undefined, token);
+export const apiSyncNow = (token: string) => api<SyncInfo>('/admin/sync', 'POST', {}, token);
+
 export const apiUsers = (token: string) => api<AppUser[]>('/admin/users', 'GET', undefined, token);
 export const apiSetUser = (token: string, id: number, patch: { staff?: boolean; admin?: boolean; role?: Role; name?: string; mobile?: string }) =>
   api<AppUser>(`/admin/users/${id}`, 'PATCH', patch, token);

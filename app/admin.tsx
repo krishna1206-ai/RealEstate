@@ -4,7 +4,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ApiError, apiAdminListings, apiDeleteLead, apiDeleteListing, apiDeleteUser, apiLeadStatus, apiLeads, apiSetListing, apiSetUser, apiStats,
-  apiUsers, AppUser, LEAD_STATUSES, ServerEnquiry, ServerRequirement, Stats,
+  apiSyncNow, apiSyncStatus, apiUsers, AppUser, LEAD_STATUSES, ServerEnquiry, ServerRequirement, Stats, SyncInfo,
 } from '../src/api';
 import ListStatus from '../src/components/ListStatus';
 import { matchColor } from '../src/components/PropertyCard';
@@ -68,6 +68,8 @@ export default function Admin() {
   const [q, setQ] = useState('');
   const [list, setList] = useState<Property[]>([]);
   const [listBusy, setListBusy] = useState(false);
+  const [sync, setSync] = useState<SyncInfo | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
   const live = !!token && !demo && !!user?.staff;
 
@@ -75,8 +77,11 @@ export default function Admin() {
     if (!live || !token) return;
     setBusy(true); setErr('');
     try {
-      const [s, l, u] = await Promise.all([apiStats(token), apiLeads(token), user?.admin ? apiUsers(token) : Promise.resolve([] as AppUser[])]);
+      const [s, l, u, sy] = await Promise.all([
+        apiStats(token), apiLeads(token), user?.admin ? apiUsers(token) : Promise.resolve([] as AppUser[]), apiSyncStatus(token).catch(() => null),
+      ]);
       setStats(s);
+      setSync(sy);
       setServerLeads([...l.requirements.map(reqLead), ...l.enquiries.map(enqLead)]
         .sort((a, b) => b.at.localeCompare(a.at) || +(b.serverId ?? 0) - +(a.serverId ?? 0)));
       setUsers(u);
@@ -160,6 +165,22 @@ export default function Admin() {
 
   const pickStatus = (s: Review | '') => { setLStatus(s); loadList(s, q); };
 
+  /* ---------------------------------------------------------- website sync */
+
+  const syncNow = async () => {
+    if (!token) return;
+    setSyncing(true);
+    try {
+      const r = await apiSyncNow(token);
+      setSync(r);
+      refresh(); load(); loadList(lStatus, q);
+      const n = r.added ?? 0;
+      notify(n ? `${n} new listing${n === 1 ? '' : 's'} from the website` : 'Up to date',
+        n ? `${r.newTitles?.join('\n') ?? ''}\n\nThey are live in the app now.` : 'Every listing on indiaresidential.com is already here.');
+    } catch (e) { notify('Could not check the website', e instanceof Error ? e.message : 'Please try again.'); }
+    finally { setSyncing(false); }
+  };
+
   /* ---------------------------------------------------------- user actions */
 
   const patchUser = async (u: AppUser, patch: { staff?: boolean; admin?: boolean; role?: Role }) => {
@@ -228,7 +249,7 @@ export default function Admin() {
           </View>
           <Text style={st.who} numberOfLines={2}>{p.name}</Text>
           <Text style={st.meta}>{placeTxt(p)} · {priceRange(p)} · {p.type}</Text>
-          <Text style={st.meta}>{p.owner ? `By ${p.owner}` : p.link ? 'From the website' : 'No owner'} · added {nice(p.added)}</Text>
+          <Text style={st.meta}>{p.owner ? `Added in the app by ${p.owner}` : p.link ? 'From indiaresidential.com' : 'No owner'} · added {nice(p.added)}</Text>
         </Pressable>
         <View style={st.btns}>
           {p.review !== 'published' && <Btn small title="Publish" icon="checkmark" onPress={() => patchListing(p, { status: 'published' })} />}
@@ -298,6 +319,21 @@ export default function Admin() {
                 </Pressable>
               ))}
             </View>
+            {!demo && (
+              <View style={st.sync}>
+                <Ionicons name="globe-outline" size={20} color={C.ink} />
+                <View style={{ flex: 1, minWidth: 220 }}>
+                  <Text style={st.lineT}>Listings from indiaresidential.com</Text>
+                  <Text style={st.meta}>
+                    {sync?.lastOk
+                      ? `New and changed listings on the website come in on their own every ${sync.everyMinutes} minutes. Last checked ${new Date(sync.lastOk).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}${sync.added ? `: ${sync.added} new` : ''}.`
+                      : 'New and changed listings on the website come in on their own.'}
+                  </Text>
+                  {sync?.error ? <Text style={[st.meta, { color: C.red }]}>Last check failed: {sync.error}</Text> : null}
+                </View>
+                <Btn small kind="outline" title={syncing || sync?.running ? 'Checking…' : 'Check website now'} icon="sync" onPress={syncNow} disabled={syncing} />
+              </View>
+            )}
             <Text style={st.h2}>Latest leads</Text>
             {leads.length ? <View style={st.grid}>{leads.slice(0, 4).map(leadCard)}</View> : <Empty>No leads yet. Requirements and enquiries from customers appear here.</Empty>}
             <Text style={st.meta}>Listings source: {mode === 'api' ? 'our server' : 'website public data (read-only, no prices)'}.</Text>
@@ -432,6 +468,7 @@ const st = StyleSheet.create({
   pill: { fontSize: 13, fontFamily: F.b },
   img: { width: '100%', height: 150, borderRadius: 4, marginBottom: 8, backgroundColor: C.soft },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line },
+  sync: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 16, padding: 14, borderWidth: 1, borderColor: C.line, borderRadius: 6 },
   userRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderColor: C.line },
   lineT: { fontSize: 15, fontFamily: F.m, color: C.ink },
   search: { minHeight: 42, borderWidth: 1, borderColor: C.line, borderRadius: 4, paddingHorizontal: 12, fontSize: 16, fontFamily: F.r, color: C.ink },

@@ -59,7 +59,7 @@ The app finds the server through `EXPO_PUBLIC_API_URL` in `.env.local` (not comm
 
 | | Server connected | No server set (or it is down) |
 |---|---|---|
-| Listings, prices, photos, descriptions | From the database (1,187 imported from the website, plus new ones) | Read-only from the website's public API, without prices |
+| Listings, prices, photos, descriptions | From the database: everything on indiaresidential.com (new ones copied in every 15 minutes) plus listings added in the app | Read-only from the website's public API, without prices |
 | Requirements, enquiries, site visits | Saved in the database; the admin panel shows them | Kept on the phone and sent when the server is back |
 | Accounts, Add Listing, My listings (edit, delete) | Yes | No |
 | Admin panel | Leads (status, delete), listings (publish, reject, feature, edit, delete), accounts (role, staff, admin, delete) | Demo login `admin` / `password`, with data from that device only |

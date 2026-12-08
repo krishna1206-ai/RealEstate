@@ -39,3 +39,14 @@ app.use((err, req, res, next) => {
 
 const port = Number(process.env.PORT) || 4000;
 app.listen(port, '0.0.0.0', () => console.log(`India Residential API on http://localhost:${port}/api`));
+
+// Pick up listings added or changed on indiaresidential.com. SYNC_MINUTES=0 turns it off.
+const every = Number(process.env.SYNC_MINUTES ?? 15);
+if (every > 0) {
+  const { syncWebsite } = require('./sync');
+  const run = () => syncWebsite()
+    .then(r => (r.added || r.removed || r.restored) && console.log(`Website sync: ${r.added} added, ${r.updated} updated, ${r.removed} removed, ${r.restored} restored`))
+    .catch(e => console.error('Website sync failed:', e.message));
+  setTimeout(run, 10e3);
+  setInterval(run, every * 60e3);
+}
