@@ -46,6 +46,8 @@ All paths start with `/api`. Send JSON; errors come back as `{ "message": "..." 
 | `GET /listings` | anyone | Every published listing (card fields) |
 | `GET /listings/:id` | anyone | One listing with description and gallery; pending ones only for their owner and staff |
 | `GET /listings/mine` | signed in | Your listings in any status |
+| `GET /listings/mine/leads` | signed in | Enquiries and site visits buyers sent for your listings |
+| `PATCH /listings/mine/leads/:id` | listing owner | `{ status }` for one of those |
 | `POST /listings` | signed in | Add. Staff listings go live at once; others wait for review |
 | `PUT /listings/:id` | owner or staff | Edit. An owner's edit goes back for review |
 | `DELETE /listings/:id` | owner or staff | Delete |

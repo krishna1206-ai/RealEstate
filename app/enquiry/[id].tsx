@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, Text } from 'react-native';
 import { Btn, Chip, ChipRow, Field, Label, Note, Page, Wrap } from '../../src/components/ui';
 import { deliver } from '../../src/deliver';
@@ -14,18 +14,21 @@ export default function Enquiry() {
   const { byId, draft, addEnq, user } = useStore();
   const p = byId(Number(id));
   const days = ['Any day', ...nextDays(6)];
-  const [name, setName] = useState(draft.name || user?.username || '');
+  const [name, setName] = useState(draft.name || user?.name || '');
   const [phone, setPhone] = useState(draft.phone || user?.mobile || '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [day, setDay] = useState(days[0]);
-  const [msg, setMsg] = useState(p ? `I'm interested in ${p.name}. Ref ${propRef(p)}.` : '');
+  const pitch = p ? `I'm interested in ${p.name}. Ref ${propRef(p)}.` : '';
+  const [msg, setMsg] = useState(pitch);
+  // Opened from a link before listings load: fill in the message when the listing arrives.
+  useEffect(() => { if (pitch) setMsg(m => m || pitch); }, [pitch]);
 
   const send = () => {
     if (!name.trim() || phone.replace(/\D/g, '').length < 10) {
       notify('Check your details', 'Enter your name and a 10-digit mobile number.');
       return;
     }
-    deliver(() => addEnq({ kind: 'Enquiry', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: p ? p.id : null, day, msg: msg.trim() }),
+    deliver(() => addEnq({ kind: 'Enquiry', name: name.trim(), phone: phone.trim(), email: email.trim(), pid: p ? p.id : Number(id) || null, day, msg: msg.trim() || pitch }),
       ['Message sent', 'An advisor will call you back shortly.'], `${msg.trim()} ${name.trim()}, ${phone.trim()}`, () => router.back());
   };
 

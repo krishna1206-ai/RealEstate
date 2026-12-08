@@ -230,7 +230,8 @@ export default function Admin() {
         </View>
         {l.email ? <Text style={st.meta}>{l.email}</Text> : null}
         {l.req ? <Text style={st.meta}>{needTxt(l.req)} · {budgetTxt(l.req)}</Text> : null}
-        {l.enq?.kind === 'Site visit' ? <Text style={[st.meta, { color: C.red }]}>Visit: {l.enq.day}, {l.enq.time}</Text> : null}
+        {l.enq?.kind === 'Site visit' ? <Text style={[st.meta, { color: C.red }]}>Visit: {l.enq.day}, {l.enq.time}</Text>
+          : l.enq?.day && l.enq.day !== 'Any day' ? <Text style={st.meta}>Call on: {l.enq.day}</Text> : null}
         {p ? <Pressable onPress={() => router.push(`/properties/${p.id}`)}><Text style={[st.meta, { color: C.red }]}>{p.name}, {placeTxt(p)}</Text></Pressable> : null}
         {l.enq?.msg ? <Text style={[st.meta, { color: C.ink }]}>“{l.enq.msg}”</Text> : null}
         {l.req ? (

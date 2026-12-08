@@ -1,7 +1,7 @@
 const express = require('express');
 const { query } = require('../db');
 const { requireUser, isStaff } = require('../auth');
-const { fail, text, longText, int, list, oneOf, listingOut, rateLimit, TYPES, LISTING_TYPES } = require('../util');
+const { fail, text, longText, int, list, oneOf, listingOut, enquiryOut, rateLimit, TYPES, LISTING_TYPES, LEAD_STATUSES } = require('../util');
 
 const r = express.Router();
 const CARD = `id, wp_id, title, type, listing_type, status, featured, tag, possession, city, area, state, pin, address, price, rate,
@@ -44,6 +44,24 @@ r.get('/', async (req, res) => {
 r.get('/mine', requireUser, async (req, res) => {
   const { rows } = await query('SELECT * FROM listings WHERE owner_id = $1 ORDER BY created_at DESC', [req.user.id]);
   res.json(rows.map(x => listingOut(req, x, true)));
+});
+
+// Enquiries and site visits on your listings, so the owner or agent who listed a property hears from buyers too.
+r.get('/mine/leads', requireUser, async (req, res) => {
+  const { rows } = await query(
+    `SELECT e.*, l.title AS listing_title FROM enquiries e JOIN listings l ON l.id = e.listing_id
+     WHERE l.owner_id = $1 ORDER BY e.created_at DESC LIMIT 500`, [req.user.id]);
+  res.json(rows.map(x => ({ ...enquiryOut(x), listing: x.listing_title })));
+});
+
+// The owner marks how a lead on their listing is going.
+r.patch('/mine/leads/:id', requireUser, async (req, res) => {
+  const status = oneOf(req.body.status, LEAD_STATUSES, null) || fail(400, 'Unknown status.');
+  const { rows } = await query(
+    `UPDATE enquiries e SET status = $3 FROM listings l
+     WHERE e.id = $1 AND l.id = e.listing_id AND l.owner_id = $2 RETURNING e.id, e.status`, [int(req.params.id), req.user.id, status]);
+  if (!rows[0]) fail(404, 'Lead not found.');
+  res.json(rows[0]);
 });
 
 r.get('/:id', async (req, res) => {

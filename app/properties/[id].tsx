@@ -46,7 +46,7 @@ export default function PropertyDetail() {
   const days = nextDays(7);
   const [day, setDay] = useState(days[0]);
   const [time, setTime] = useState(TIMES[1]);
-  const [name, setName] = useState(draft.name);
+  const [name, setName] = useState(draft.name || user?.name || '');
   const [phone, setPhone] = useState(draft.phone || user?.mobile || '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [msg, setMsg] = useState('');

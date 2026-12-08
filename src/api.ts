@@ -252,6 +252,12 @@ export const reportError = (where: string, message: string, token?: string | nul
   if (API_URL) api('/client-log', 'POST', { where, message, platform: Platform.OS }, token).catch(() => {});
 };
 
+/** Enquiries and site visits on the signed-in user's own listings. */
+export type OwnerLead = Enquiry & { id: string; status: string; listing: string };
+export const apiMyLeads = (token: string) => api<OwnerLead[]>('/listings/mine/leads', 'GET', undefined, token);
+export const apiMyLeadStatus = (token: string, id: string, status: string) =>
+  api<{ id: number; status: string }>(`/listings/mine/leads/${id}`, 'PATCH', { status }, token);
+
 export const apiMyListings = (token: string) => api<Property[]>('/listings/mine', 'GET', undefined, token).then(xs => xs.map(fromApi));
 export const apiDeleteListing = (token: string, id: number) => api<{ id: number }>(`/listings/${id}`, 'DELETE', undefined, token);
 

@@ -26,7 +26,7 @@ Routes follow website-style paths, and work as deep links (`indiaresidential://p
 | `/favourites` | Favourites and saved requirements |
 | `/account` | Account and menu |
 | `/property-submit-front` | Add Listing (signed-in users; photo upload). With `?id=` it edits a listing |
-| `/my-listings` | Your listings with their review status; edit or delete them |
+| `/my-listings` | Your listings with their review status (edit, delete), and the enquiries and site visits buyers sent for them |
 | `/compare` | Compare up to 3 listings |
 | `/enquiry/:id` | Contact the agent |
 | `/blog`, `/blog/:slug` | Buyer guides |
