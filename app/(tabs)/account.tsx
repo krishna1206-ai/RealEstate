@@ -56,6 +56,7 @@ export default function Account() {
         <Text style={st.group}>Properties</Text>
         <View style={st.box}>
           <Item icon="add-circle-outline" title="Add Listing" sub={user ? 'Our team reviews it before it goes live' : 'Sign in to list a property'} onPress={go('/property-submit-front')} />
+          {user && <Item icon="home-outline" title="My listings" sub="See their status, edit or delete them" onPress={go('/my-listings')} />}
           <Item icon="options-outline" title="Post requirement" onPress={go('/post-requirement')} />
           <Item icon="git-compare-outline" title="Compare listings" sub={`${state.compare.length} selected`} onPress={go('/compare')} />
           {isStaff && <Item icon="briefcase-outline" title="Admin panel" sub="Leads, listing review and users" onPress={go('/admin')} />}

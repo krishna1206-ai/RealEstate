@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ApiError, apiReview, Photo, submitListing } from '../src/api';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ApiError, fetchDetail, Photo, saveListing } from '../src/api';
 import { Btn, Chip, Chips, Empty, Field, Label, Note, Page, Panel, Seg, Select, Wrap } from '../src/components/ui';
-import { AM, Cat, ListingType, SITE_CAT, stockPhoto } from '../src/data';
+import { AM, amenCode, Cat, ListingType, Property, stockPhoto } from '../src/data';
 import { today } from '../src/match';
 import { notify } from '../src/notify';
 import { useStore } from '../src/store';
@@ -17,12 +17,35 @@ const blank = {
 };
 const digits = (t: string) => t.replace(/\D/g, '');
 
+/** The form filled in from a saved listing, for editing. */
+const formOf = (p: Property): typeof blank => ({
+  name: p.name, builder: p.builder, desc: p.desc ?? '', type: p.type, listing: p.listing, status: p.status || 'Ready',
+  city: p.city, area: p.area, zip: p.pin, address: p.address ?? '', bhk: String(p.configs[0]?.bhk || ''), baths: String(p.baths || ''),
+  sqft: String(p.configs[0]?.sqft || ''), price: p.configs[0]?.price ? String(+(p.configs[0].price / 1e5).toFixed(2)) : '',
+  amen: p.amen.map(a => amenCode(a)).filter((a): a is string => !!a), photos: p.photos.filter(u => /^https?:/.test(u)).map(uri => ({ uri })),
+});
+
 export default function AddListing() {
   const router = useRouter();
-  const { user, token, cities, areasIn, demo, addLocalListing } = useStore();
+  const { user, token, cities, areasIn, demo, addLocalListing, refresh } = useStore();
+  const { id: idParam } = useLocalSearchParams<{ id?: string }>();
+  const editId = Number(idParam) > 0 ? Number(idParam) : undefined;
   const [f, setF] = useState(blank);
   const [step, setStep] = useState('');
+  const [loadingEdit, setLoadingEdit] = useState(!!editId);
+  const [editErr, setEditErr] = useState('');
+  const [review, setReview] = useState('');
   const set = (p: Partial<typeof blank>) => setF(x => ({ ...x, ...p }));
+
+  // Editing: load the saved listing into the form.
+  useEffect(() => {
+    if (!editId || !token || demo) { setLoadingEdit(false); return; }
+    setLoadingEdit(true);
+    fetchDetail(editId, 'api', token)
+      .then(p => { setF(formOf(p)); setReview(p.review ?? ''); })
+      .catch(e => setEditErr(e instanceof Error ? e.message : 'Could not load this listing.'))
+      .finally(() => setLoadingEdit(false));
+  }, [editId, token, demo]);
 
   if (!user || !token) {
     return (
@@ -58,29 +81,27 @@ export default function AddListing() {
         desc: f.desc.trim() || undefined, address: f.address.trim() || undefined, added: today(), link: '',
       }, 'live');
       setF(blank);
-      notify('Listing added', 'Demo mode: it shows in the app on this device only. With the plugin installed, listings are saved to the website.', () => router.push('/admin'));
+      notify('Listing added', 'Demo mode: it shows in the app on this device only. With the server connected, listings are saved for everyone.', () => router.push('/admin'));
       return;
     }
     setStep('Starting…');
     try {
-      const res = await submitListing({
-        title: f.name.trim(), builder: f.builder.trim(), description: f.desc.trim(), category: SITE_CAT[f.type],
-        listing: f.listing === 'Resale' ? 'Resales' : 'New Booking', status: f.status, city: f.city.trim(), area: f.area.trim(),
-        zip: f.zip.trim(), address: f.address.trim(), price: Math.round(+f.price * 1e5), size: +f.sqft,
-        beds: f.type === 'Plot' ? 0 : +f.bhk || 0, baths: f.type === 'Plot' ? 0 : +f.baths || 0, features: f.amen.map(k => AM[k].label),
-      }, f.photos, token, setStep);
+      const p = await saveListing({
+        title: f.name.trim(), builder: f.builder.trim(), description: f.desc.trim(), type: f.type, listing: f.listing, possession: f.status,
+        city: f.city.trim(), area: f.area.trim(), pin: f.zip.trim(), address: f.address.trim(), price: Math.round(+f.price * 1e5), sqft: +f.sqft,
+        bhk: f.type === 'Plot' ? 0 : +f.bhk || 0, baths: f.type === 'Plot' ? 0 : +f.baths || 0, amenities: f.amen.map(k => AM[k].label),
+      }, f.photos, token, editId, setStep);
       setF(blank);
-      if (user.staff) {
-        // Staff listings skip the review queue.
-        setStep('Publishing…');
-        await apiReview(token, res.id, 'publish');
-        notify('Listing published', 'It is live on the website now, and in the app within 30 minutes.', () => router.push('/admin'));
+      refresh();
+      const back = () => router.replace(user.staff ? '/admin' : '/my-listings');
+      if (p.review === 'published') {
+        notify(editId ? 'Changes saved' : 'Listing published', editId ? 'The listing is updated in the app.' : 'It is live in the app now.', back);
       } else {
-        notify('Listing submitted', 'Thank you. Our team will check the details and publish it on the website, usually within one working day.', () => router.push('/account'));
+        notify(editId ? 'Changes sent for review' : 'Listing submitted', 'Thank you. Our team will check the details and publish it, usually within one working day.', back);
       }
     } catch (e) {
-      notify('Could not submit', e instanceof ApiError && e.noPlugin
-        ? 'Listing from the app is not switched on yet on our website. Please call us to list your property.'
+      notify(editId ? 'Could not save' : 'Could not submit', e instanceof ApiError && e.noServer
+        ? 'Listing from the app is not switched on yet. Please call us to list your property.'
         : e instanceof Error ? e.message : 'Please try again.');
     } finally {
       setStep('');
@@ -91,8 +112,15 @@ export default function AddListing() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
       <Page>
         <Wrap style={{ paddingTop: 24, paddingBottom: 40, maxWidth: 760 }}>
-          <Text style={st.h1}>Add Listing</Text>
-          <Text style={st.sub}>Your listing goes to our team for a quick check, then appears on indiaresidential.com and in the app.</Text>
+          <Text style={st.h1}>{editId ? 'Edit listing' : 'Add Listing'}</Text>
+          <Text style={st.sub}>
+            {user.staff ? 'As staff, your changes go live straight away.'
+              : editId ? 'After you save, our team checks the changes before they show in the app.'
+              : 'Your listing goes to our team for a quick check, then appears in the app.'}
+            {editId && review ? ` Status now: ${review === 'published' ? 'live' : review === 'pending' ? 'waiting for review' : 'not approved'}.` : ''}
+          </Text>
+          {loadingEdit ? <ActivityIndicator color={C.red} style={{ marginTop: 20 }} /> : null}
+          {editErr ? <Empty>{editErr}</Empty> : null}
 
           <Panel style={{ marginTop: 16 }}>
             <Text style={st.h2}>Description</Text>
@@ -163,7 +191,7 @@ export default function AddListing() {
             <Note>Up to 8 photos, JPEG or PNG, under 8 MB each. The first one is the cover.</Note>
           </Panel>
 
-          <Btn title={step || 'Submit listing'} onPress={submit} disabled={!!step} style={{ marginTop: 20 }} />
+          <Btn title={step || (editId ? 'Save changes' : 'Submit listing')} onPress={submit} disabled={!!step || loadingEdit || !!editErr} style={{ marginTop: 20 }} />
         </Wrap>
       </Page>
     </KeyboardAvoidingView>

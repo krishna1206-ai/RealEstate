@@ -1,26 +1,29 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
-  ApiError, apiLeadStatus, apiLeads, apiPending, apiReview, apiSetStaff, apiUsers, AppUser, LEAD_STATUSES, LeadRow, Pending,
+  ApiError, apiAdminListings, apiDeleteLead, apiDeleteListing, apiDeleteUser, apiLeadStatus, apiLeads, apiSetListing, apiSetUser, apiStats,
+  apiUsers, AppUser, LEAD_STATUSES, ServerEnquiry, ServerRequirement, Stats,
 } from '../src/api';
 import ListStatus from '../src/components/ListStatus';
 import { matchColor } from '../src/components/PropertyCard';
 import Photo from '../src/components/Photo';
 import { Btn, Chip, Chips, Empty, Page, Seg, Wrap } from '../src/components/ui';
 import { openUrl } from '../src/contact';
-import { amenCode, Cat, COMPANY, Enquiry, ListingType, Requirement, stockPhoto } from '../src/data';
+import { amenCode, COMPANY, Enquiry, Property, Requirement, Review, Role, stockPhoto } from '../src/data';
 import { budgetTxt, fits, needTxt, nice, placeTxt, priceRange } from '../src/match';
 import { ask, notify } from '../src/notify';
 import { useStore } from '../src/store';
 import { C, F } from '../src/theme';
 
 type Tab = 'overview' | 'leads' | 'listings' | 'users';
+type Table = 'requirements' | 'enquiries';
 
 interface Lead {
   key: string;
-  serverId?: number;
+  serverId?: string;
+  table: Table;
   kind: 'Requirement' | Enquiry['kind'];
   name: string;
   phone: string;
@@ -31,18 +34,12 @@ interface Lead {
   enq?: Enquiry;
 }
 
-const str = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : String(v));
-const list = (v: unknown) => (Array.isArray(v) ? v.map(str) : []);
-
-const reqFromRow = (d: LeadRow): Requirement => ({
-  id: String(d.id), name: str(d.name), phone: str(d.phone), city: str(d.city), areas: list(d.areas), min: +str(d.min) || 0, max: +str(d.max) || 0,
-  bhk: str(d.bhk), type: (str(d.type) || 'Any') as 'Any' | Cat, listing: (str(d.listing) || 'Any') as 'Any' | ListingType, sqft: +str(d.sqft) || 0,
-  poss: str(d.poss) || 'Any', amen: list(d.amen).map(a => amenCode(a)).filter((a): a is string => !!a), at: d.at, mine: false, status: d.status,
-});
-const enqFromRow = (d: LeadRow): Enquiry => ({
-  kind: (str(d.kind) || 'Enquiry') as Enquiry['kind'], name: str(d.name), phone: str(d.phone), email: str(d.email), pid: +str(d.pid) || null,
-  day: str(d.day), time: str(d.time), msg: str(d.msg), at: d.at, status: d.status,
-});
+const reqLead = (d: ServerRequirement): Lead => {
+  const req: Requirement = { ...d, amen: d.amen.map(a => amenCode(a)).filter((a): a is string => !!a), mine: false };
+  return { key: 'r' + d.id, serverId: d.id, table: 'requirements', kind: 'Requirement', name: d.name, phone: d.phone, email: d.email, at: d.at, status: d.status, req };
+};
+const enqLead = (d: ServerEnquiry): Lead =>
+  ({ key: 'e' + d.id, serverId: d.id, table: 'enquiries', kind: d.kind, name: d.name, phone: d.phone, email: d.email, at: d.at, status: d.status, enq: d });
 
 const digits = (p: string) => p.replace(/\D/g, '');
 const call = (phone: string) => Linking.openURL(`tel:${digits(phone)}`).catch(() => {});
@@ -50,54 +47,65 @@ const whatsapp = (phone: string, name: string) => {
   const d = digits(phone);
   openUrl(`https://wa.me/${d.length === 10 ? '91' + d : d}?text=${encodeURIComponent(`Hello ${name}, this is ${COMPANY.name}.`)}`);
 };
+const failed = (e: unknown) => notify('Could not update', e instanceof Error ? e.message : 'Please try again.');
+
+const REVIEW: Record<Review, [string, string]> = { published: ['Live', C.ok], pending: ['Waiting for review', C.amber], rejected: ['Not approved', C.red] };
+const ROLES: Role[] = ['Buyer', 'Owner', 'Agent', 'Builder'];
 
 export default function Admin() {
   const router = useRouter();
-  const store = useStore();
-  const { user, token, demo, props, state, byId, mode, refresh, logout, reviewLocal, setLocalStatus } = store;
+  const { user, token, demo, props, state, byId, mode, refresh, logout, reviewLocal, setLocalStatus } = useStore();
   const [tab, setTab] = useState<Tab>('overview');
+  const [stats, setStats] = useState<Stats | null>(null);
   const [serverLeads, setServerLeads] = useState<Lead[]>([]);
-  const [pending, setPending] = useState<Pending[]>([]);
   const [users, setUsers] = useState<AppUser[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [kind, setKind] = useState<'all' | 'req' | 'enq'>('all');
   const [only, setOnly] = useState('');
+  // listings tab
+  const [lStatus, setLStatus] = useState<Review | ''>('pending');
   const [q, setQ] = useState('');
+  const [list, setList] = useState<Property[]>([]);
+  const [listBusy, setListBusy] = useState(false);
+
+  const live = !!token && !demo && !!user?.staff;
 
   const load = useCallback(async () => {
-    if (!token || demo || !user?.staff) return;
+    if (!live || !token) return;
     setBusy(true); setErr('');
     try {
-      const [l, p, u] = await Promise.all([apiLeads(token), apiPending(token), apiUsers(token)]);
-      setServerLeads([
-        ...l.requirements.map(d => { const r = reqFromRow(d); return { key: 'r' + d.id, serverId: d.id, kind: 'Requirement' as const, name: r.name, phone: r.phone, email: str(d.email), at: d.at, status: d.status, req: r }; }),
-        ...l.enquiries.map(d => { const e = enqFromRow(d); return { key: 'e' + d.id, serverId: d.id, kind: e.kind, name: e.name, phone: e.phone, email: e.email, at: d.at, status: d.status, enq: e }; }),
-      ].sort((a, b) => b.at.localeCompare(a.at) || (b.serverId ?? 0) - (a.serverId ?? 0)));
-      setPending(p);
+      const [s, l, u] = await Promise.all([apiStats(token), apiLeads(token), user?.admin ? apiUsers(token) : Promise.resolve([] as AppUser[])]);
+      setStats(s);
+      setServerLeads([...l.requirements.map(reqLead), ...l.enquiries.map(enqLead)]
+        .sort((a, b) => b.at.localeCompare(a.at) || +(b.serverId ?? 0) - +(a.serverId ?? 0)));
       setUsers(u);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : 'Could not load the admin data.');
+      setErr(e instanceof ApiError && e.noServer ? '' : e instanceof Error ? e.message : 'Could not load the admin data.');
     } finally {
       setBusy(false);
     }
-  }, [token, demo, user?.staff]);
-  useEffect(() => { load(); }, [load]);
+  }, [live, token, user?.admin]);
+
+  const loadList = useCallback(async (status: Review | '', term: string) => {
+    if (!live || !token) return;
+    setListBusy(true);
+    try { setList(await apiAdminListings(token, { status, q: term.trim() })); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Could not load listings.'); }
+    finally { setListBusy(false); }
+  }, [live, token]);
+
+  useFocusEffect(useCallback(() => { load(); loadList(lStatus, q); }, [load, loadList])); // eslint-disable-line react-hooks/exhaustive-deps
 
   // In demo mode the leads are the ones entered on this device.
   const leads: Lead[] = useMemo(() => {
     if (!demo) return serverLeads;
     const s = state.leadStatus;
     return [
-      ...state.reqs.map(r => ({ key: r.id, kind: 'Requirement' as const, name: r.name, phone: r.phone, at: r.at, status: s[r.id] ?? 'New', req: r })),
-      ...state.enq.map((e, i) => { const k = e.id ?? `e${i}`; return { key: k, kind: e.kind, name: e.name, phone: e.phone, email: e.email, at: e.at, status: s[k] ?? 'New', enq: e }; }),
+      ...state.reqs.map(r => ({ key: r.id, table: 'requirements' as const, kind: 'Requirement' as const, name: r.name, phone: r.phone, at: r.at, status: s[r.id] ?? 'New', req: r })),
+      ...state.enq.map((e, i) => { const k = e.id ?? `e${i}`; return { key: k, table: 'enquiries' as const, kind: e.kind, name: e.name, phone: e.phone, email: e.email, at: e.at, status: s[k] ?? 'New', enq: e }; }),
     ].sort((a, b) => b.at.localeCompare(a.at));
   }, [demo, serverLeads, state.reqs, state.enq, state.leadStatus]);
-
-  const reviewList: Pending[] = useMemo(
-    () => (demo ? state.mine.filter(m => m.review === 'pending').map(m => ({ p: m.p, sub: { username: m.by, mobile: '', email: '', builder: m.p.builder, status: '' } })) : pending),
-    [demo, state.mine, pending],
-  );
 
   if (!user || !user.staff) {
     return (
@@ -111,46 +119,69 @@ export default function Admin() {
     );
   }
 
+  /* ---------------------------------------------------------- lead actions */
+
   const setStatus = async (l: Lead, status: string) => {
     if (demo) return setLocalStatus(l.key, status);
     if (!token || !l.serverId) return;
     try {
-      await apiLeadStatus(token, l.serverId, status);
+      await apiLeadStatus(token, l.table, l.serverId, status);
       setServerLeads(xs => xs.map(x => (x.key === l.key ? { ...x, status } : x)));
-    } catch (e) {
-      notify('Could not update', e instanceof Error ? e.message : 'Please try again.');
-    }
+    } catch (e) { failed(e); }
   };
 
-  const review = async (item: Pending, action: 'publish' | 'reject') => {
-    if (demo) return reviewLocal(item.p.id, action === 'publish' ? 'live' : 'rejected');
+  const delLead = (l: Lead) => ask('Delete this lead?', `${l.kind} from ${l.name || 'no name'}. This cannot be undone.`, 'Delete', async () => {
+    if (!token || !l.serverId) return;
+    try {
+      await apiDeleteLead(token, l.table, l.serverId);
+      setServerLeads(xs => xs.filter(x => x.key !== l.key));
+    } catch (e) { failed(e); }
+  });
+
+  /* ---------------------------------------------------------- listing actions */
+
+  const patchListing = async (p: Property, patch: { status?: Review; featured?: boolean }) => {
     if (!token) return;
     try {
-      await apiReview(token, item.p.id, action);
-      setPending(xs => xs.filter(x => x.p.id !== item.p.id));
-      if (action === 'publish') refresh();
-      notify(action === 'publish' ? 'Published' : 'Rejected', action === 'publish'
-        ? `${item.p.name} is now live on the website and in the app.`
-        : `${item.p.name} was moved to the Trash in WordPress.`);
-    } catch (e) {
-      notify('Could not update', e instanceof Error ? e.message : 'Please try again.');
-    }
+      const np = await apiSetListing(token, p.id, patch);
+      setList(xs => (lStatus && np.review !== lStatus ? xs.filter(x => x.id !== p.id) : xs.map(x => (x.id === p.id ? np : x))));
+      refresh(); load();
+    } catch (e) { failed(e); }
   };
 
-  const toggleStaff = async (u: AppUser) => {
+  const delListing = (p: Property) => ask('Delete this listing?', `${p.name} will be removed from the app. This cannot be undone.`, 'Delete', async () => {
     if (!token) return;
     try {
-      const nu = await apiSetStaff(token, u.id, !u.staff);
-      setUsers(xs => xs.map(x => (x.id === u.id ? { ...x, ...nu } : x)));
-    } catch (e) {
-      notify('Could not update', e instanceof Error ? e.message : 'Please try again.');
-    }
+      await apiDeleteListing(token, p.id);
+      setList(xs => xs.filter(x => x.id !== p.id));
+      refresh(); load();
+    } catch (e) { failed(e); }
+  });
+
+  const pickStatus = (s: Review | '') => { setLStatus(s); loadList(s, q); };
+
+  /* ---------------------------------------------------------- user actions */
+
+  const patchUser = async (u: AppUser, patch: { staff?: boolean; admin?: boolean; role?: Role }) => {
+    if (!token) return;
+    try {
+      const nu = await apiSetUser(token, u.id, patch);
+      setUsers(xs => xs.map(x => (x.id === u.id ? nu : x)));
+    } catch (e) { failed(e); }
   };
+
+  const delUser = (u: AppUser) => ask('Delete this account?', `${u.username} will no longer be able to sign in. Their listings stay.`, 'Delete', async () => {
+    if (!token) return;
+    try {
+      await apiDeleteUser(token, u.id);
+      setUsers(xs => xs.filter(x => x.id !== u.id));
+    } catch (e) { failed(e); }
+  });
+
+  /* ---------------------------------------------------------- pieces */
 
   const fresh = leads.filter(l => l.status === 'New').length;
   const shownLeads = leads.filter(l => (kind === 'all' || (kind === 'req') === (l.kind === 'Requirement')) && (!only || l.status === only));
-  const term = q.trim().toLowerCase();
-  const found = term ? props.filter(p => `${p.name} ${p.area} ${p.city} ir${p.id}`.toLowerCase().includes(term)).slice(0, 30) : [];
 
   const leadCard = (l: Lead) => {
     const f = l.req ? fits(l.req, props) : [];
@@ -165,6 +196,7 @@ export default function Admin() {
         <View style={[st.row, { justifyContent: 'flex-start', gap: 8, marginTop: 6 }]}>
           <Pressable onPress={() => call(l.phone)} style={st.act}><Ionicons name="call-outline" size={16} color={C.ink} /><Text style={st.actTxt}>{l.phone}</Text></Pressable>
           <Pressable onPress={() => whatsapp(l.phone, l.name)} style={st.act} accessibilityLabel="WhatsApp"><Ionicons name="logo-whatsapp" size={16} color={C.ok} /></Pressable>
+          {!demo && <Pressable onPress={() => delLead(l)} style={[st.act, { marginLeft: 'auto' }]} accessibilityLabel="Delete lead"><Ionicons name="trash-outline" size={16} color={C.red} /></Pressable>}
         </View>
         {l.email ? <Text style={st.meta}>{l.email}</Text> : null}
         {l.req ? <Text style={st.meta}>{needTxt(l.req)} · {budgetTxt(l.req)}</Text> : null}
@@ -184,13 +216,42 @@ export default function Admin() {
     );
   };
 
-  const stats: [number, string, Tab][] = [
-    [fresh, 'New leads to call', 'leads'],
-    [leads.length, 'All leads', 'leads'],
-    [reviewList.length, 'Listings to review', 'listings'],
-    [props.length, 'Listings live', 'listings'],
-    ...(demo ? [] : ([[users.length, 'Registered users', 'users']] as [number, string, Tab][])),
-  ];
+  const listingCard = (p: Property) => {
+    const [label, color] = REVIEW[p.review ?? 'published'];
+    return (
+      <View key={p.id} style={st.card}>
+        <Pressable onPress={() => router.push(`/properties/${p.id}`)}>
+          <Photo uri={p.img} fallback={[p.imgAlt, stockPhoto(p.type)]} style={st.img} />
+          <View style={st.row}>
+            <Text style={[st.kind, { color }]}>{label}{p.featured ? ' · Featured' : ''}</Text>
+            <Text style={st.date}>IR{p.id}</Text>
+          </View>
+          <Text style={st.who} numberOfLines={2}>{p.name}</Text>
+          <Text style={st.meta}>{placeTxt(p)} · {priceRange(p)} · {p.type}</Text>
+          <Text style={st.meta}>{p.owner ? `By ${p.owner}` : p.link ? 'From the website' : 'No owner'} · added {nice(p.added)}</Text>
+        </Pressable>
+        <View style={st.btns}>
+          {p.review !== 'published' && <Btn small title="Publish" icon="checkmark" onPress={() => patchListing(p, { status: 'published' })} />}
+          {p.review === 'pending' && <Btn small kind="outline" title="Reject" onPress={() => ask('Reject this listing?', p.name, 'Reject', () => patchListing(p, { status: 'rejected' }))} />}
+          {p.review === 'published' && <Btn small kind="outline" title="Unpublish" onPress={() => patchListing(p, { status: 'pending' })} />}
+          <Btn small kind="outline" title={p.featured ? 'Unfeature' : 'Feature'} icon={p.featured ? 'star' : 'star-outline'} onPress={() => patchListing(p, { featured: !p.featured })} />
+          <Btn small kind="outline" title="Edit" icon="create-outline" onPress={() => router.push({ pathname: '/property-submit-front', params: { id: String(p.id) } })} />
+          <Btn small kind="outline" title="Delete" icon="trash-outline" onPress={() => delListing(p)} />
+        </View>
+      </View>
+    );
+  };
+
+  const demoPending = state.mine.filter(m => m.review === 'pending');
+  const tiles: [number, string, Tab, (() => void)?][] = demo
+    ? [[fresh, 'New leads to call', 'leads'], [leads.length, 'All leads', 'leads'], [demoPending.length, 'Listings to review', 'listings'], [props.length, 'Listings live', 'listings']]
+    : [
+      [stats?.new_leads ?? fresh, 'New leads to call', 'leads'],
+      [leads.length, 'All leads', 'leads'],
+      [stats?.pending ?? 0, 'Listings to review', 'listings', () => pickStatus('pending')],
+      [stats?.published ?? props.length, 'Listings live', 'listings', () => pickStatus('published')],
+      ...(user.admin ? ([[stats?.users ?? users.length, 'Accounts', 'users']] as [number, string, Tab][]) : []),
+    ];
 
   return (
     <Page>
@@ -199,11 +260,11 @@ export default function Admin() {
         <View style={st.head}>
           <View style={{ flex: 1, minWidth: 220 }}>
             <Text style={st.h1}>Admin panel</Text>
-            <Text style={st.sub}>Signed in as {user.name || user.username}</Text>
+            <Text style={st.sub}>Signed in as {user.name || user.username}{user.admin ? ' · Administrator' : ' · Staff'}</Text>
           </View>
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
             <Btn small title="Add Listing" icon="add" onPress={() => router.push('/property-submit-front')} />
-            {!demo && <Btn small kind="outline" title={busy ? 'Loading…' : 'Refresh'} icon="refresh" onPress={load} disabled={busy} />}
+            {!demo && <Btn small kind="outline" title={busy ? 'Loading…' : 'Refresh'} icon="refresh" onPress={() => { load(); loadList(lStatus, q); }} disabled={busy} />}
             <Btn small kind="outline" title="Log out" onPress={() => { logout(); router.replace('/'); }} />
           </View>
         </View>
@@ -212,8 +273,7 @@ export default function Admin() {
           <View style={st.demo}>
             <Ionicons name="information-circle" size={20} color={C.amber} />
             <Text style={st.demoTxt}>
-              Demo mode. The website does not have the app plugin yet, so this panel shows only the requirements, enquiries and listings entered on this device.
-              Install the plugin on {COMPANY.website.replace('https://', '')} to see every customer's leads here. The demo login then switches off.
+              Demo mode. This version of the app is not connected to the server, so this panel shows only the requirements, enquiries and listings entered on this device.
             </Text>
           </View>
         ) : null}
@@ -222,7 +282,7 @@ export default function Admin() {
         <View style={{ marginVertical: 16 }}>
           <Seg<Tab> value={tab} onChange={setTab} options={[
             { v: 'overview', label: 'Overview' }, { v: 'leads', label: `Leads (${leads.length})` },
-            { v: 'listings', label: `Listings${reviewList.length ? ` (${reviewList.length})` : ''}` }, { v: 'users', label: 'Users' },
+            { v: 'listings', label: 'Listings' }, ...(demo || user.admin ? [{ v: 'users' as const, label: 'Users' }] : []),
           ]} />
         </View>
         <ListStatus />
@@ -231,8 +291,8 @@ export default function Admin() {
         {tab === 'overview' && (
           <>
             <View style={st.stats}>
-              {stats.map(([n, t, to]) => (
-                <Pressable key={t} style={st.stat} onPress={() => setTab(to)}>
+              {tiles.map(([n, t, to, also]) => (
+                <Pressable key={t} style={st.stat} onPress={() => { setTab(to); also?.(); }}>
                   <Text style={st.n}>{n}</Text>
                   <Text style={st.t}>{t}</Text>
                 </Pressable>
@@ -240,7 +300,7 @@ export default function Admin() {
             </View>
             <Text style={st.h2}>Latest leads</Text>
             {leads.length ? <View style={st.grid}>{leads.slice(0, 4).map(leadCard)}</View> : <Empty>No leads yet. Requirements and enquiries from customers appear here.</Empty>}
-            <Text style={st.meta}>Listings source: {mode === 'plugin' ? 'website with the app plugin' : 'website public data (no prices until the plugin is installed)'}.</Text>
+            <Text style={st.meta}>Listings source: {mode === 'api' ? 'our server' : 'website public data (read-only, no prices)'}.</Text>
           </>
         )}
 
@@ -254,81 +314,94 @@ export default function Admin() {
           </>
         )}
 
-        {tab === 'listings' && (
+        {tab === 'listings' && !demo && (
+          <>
+            <View style={{ gap: 10, marginBottom: 14 }}>
+              <Chips>
+                {([['pending', `Waiting for review${stats?.pending ? ` (${stats.pending})` : ''}`], ['published', 'Live'], ['rejected', 'Not approved'], ['', 'All']] as [Review | '', string][])
+                  .map(([v, label]) => <Chip key={v || 'all'} label={label} on={lStatus === v} onPress={() => pickStatus(v)} />)}
+              </Chips>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TextInput value={q} onChangeText={setQ} onSubmitEditing={() => loadList(lStatus, q)} returnKeyType="search"
+                  placeholder="Search by name, city, area or ref number" placeholderTextColor={C.mute} style={[st.search, { flex: 1 }]} />
+                <Btn small title="Search" icon="search" onPress={() => loadList(lStatus, q)} />
+              </View>
+            </View>
+            {listBusy ? <ActivityIndicator color={C.red} style={{ marginBottom: 16 }} /> : null}
+            {list.length ? <View style={st.grid}>{list.map(listingCard)}</View>
+              : !listBusy ? <Empty>{lStatus === 'pending' && !q ? 'Nothing to review. Listings that owners and agents add appear here before they go live.' : 'No listing matches.'}</Empty> : null}
+            {list.length >= 300 ? <Text style={st.meta}>Showing the newest 300. Search to find others.</Text> : null}
+          </>
+        )}
+
+        {tab === 'listings' && demo && (
           <>
             <Text style={st.h2}>Waiting for review</Text>
-            {reviewList.length ? (
+            {demoPending.length ? (
               <View style={st.grid}>
-                {reviewList.map(item => (
-                  <View key={item.p.id} style={st.card}>
-                    <Photo uri={item.p.photos[0] || item.p.img} fallback={[stockPhoto(item.p.type)]} style={st.img} />
-                    <Text style={st.who}>{item.p.name}</Text>
-                    <Text style={st.meta}>{placeTxt(item.p)} · {priceRange(item.p)} · {item.p.type}</Text>
-                    <Text style={st.meta}>By {item.sub.username || 'unknown'}{item.sub.mobile ? ` · ${item.sub.mobile}` : ''}{item.sub.builder ? ` · ${item.sub.builder}` : ''}</Text>
-                    {item.p.desc ? <Text style={[st.meta, { color: C.ink }]} numberOfLines={3}>{item.p.desc}</Text> : null}
-                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                      <Btn small title="Publish" icon="checkmark" onPress={() => review(item, 'publish')} style={{ flex: 1 }} />
-                      <Btn small kind="outline" title="Reject" onPress={() => ask('Reject this listing?', item.p.name, 'Reject', () => review(item, 'reject'))} style={{ flex: 1 }} />
+                {demoPending.map(m => (
+                  <View key={m.p.id} style={st.card}>
+                    <Photo uri={m.p.photos[0] || m.p.img} fallback={[stockPhoto(m.p.type)]} style={st.img} />
+                    <Text style={st.who}>{m.p.name}</Text>
+                    <Text style={st.meta}>{placeTxt(m.p)} · {priceRange(m.p)} · by {m.by}</Text>
+                    <View style={st.btns}>
+                      <Btn small title="Publish" icon="checkmark" onPress={() => reviewLocal(m.p.id, 'live')} />
+                      <Btn small kind="outline" title="Reject" onPress={() => reviewLocal(m.p.id, 'rejected')} />
                     </View>
                   </View>
                 ))}
               </View>
-            ) : <Empty>Nothing to review. Listings that owners and agents submit from the app appear here before they go live.</Empty>}
-
-            {demo && state.mine.some(m => m.review === 'live') ? (
-              <>
-                <Text style={st.h2}>Added on this device</Text>
-                {state.mine.filter(m => m.review === 'live').map(m => (
-                  <View key={m.p.id} style={st.line}>
-                    <Pressable style={{ flex: 1 }} onPress={() => router.push(`/properties/${m.p.id}`)}>
-                      <Text style={st.lineT}>{m.p.name}</Text>
-                      <Text style={st.meta}>{placeTxt(m.p)} · {priceRange(m.p)} · added {nice(m.at)}</Text>
-                    </Pressable>
-                    <Btn small kind="outline" title="Remove" onPress={() => ask('Remove this listing?', m.p.name, 'Remove', () => reviewLocal(m.p.id, 'rejected'))} />
-                  </View>
-                ))}
-              </>
-            ) : null}
-
-            <Text style={st.h2}>Find a listing</Text>
-            <TextInput value={q} onChangeText={setQ} placeholder={`Search ${props.length} listings by name, place or ref`} placeholderTextColor={C.mute} style={st.search} />
-            {found.map(p => (
-              <View key={p.id} style={st.line}>
-                <Pressable style={{ flex: 1 }} onPress={() => router.push(`/properties/${p.id}`)}>
-                  <Text style={st.lineT}>{p.name}</Text>
-                  <Text style={st.meta}>IR{p.id} · {placeTxt(p)} · {priceRange(p)}</Text>
+            ) : <Empty>Nothing to review.</Empty>}
+            <Text style={st.h2}>Added on this device</Text>
+            {state.mine.some(m => m.review === 'live') ? state.mine.filter(m => m.review === 'live').map(m => (
+              <View key={m.p.id} style={st.line}>
+                <Pressable style={{ flex: 1 }} onPress={() => router.push(`/properties/${m.p.id}`)}>
+                  <Text style={st.lineT}>{m.p.name}</Text>
+                  <Text style={st.meta}>{placeTxt(m.p)} · {priceRange(m.p)} · added {nice(m.at)}</Text>
                 </Pressable>
-                {p.link ? <Btn small kind="outline" title="Website" icon="open-outline" onPress={() => openUrl(p.link)} /> : null}
+                <Btn small kind="outline" title="Remove" onPress={() => ask('Remove this listing?', m.p.name, 'Remove', () => reviewLocal(m.p.id, 'rejected'))} />
               </View>
-            ))}
-            {term && !found.length ? <Empty>No listing matches “{q}”.</Empty> : null}
+            )) : <Empty>None yet. Use Add Listing to try it.</Empty>}
           </>
         )}
 
         {tab === 'users' && (
           demo ? (
-            <Empty>Customer, owner and agent accounts are kept on the website, so they appear here once the plugin is installed. You can then give staff access to your team from this screen.</Empty>
+            <Empty>Accounts are kept on the server, so they appear here once the app is connected to it.</Empty>
           ) : users.length ? (
             <>
-              <Text style={st.meta}>Staff can open this admin panel. {user.admin ? 'Tap a switch to change it.' : 'Only administrators can change it.'}</Text>
-              {users.map(u => (
-                <View key={u.id} style={st.line}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={st.lineT}>{u.name || u.username}{u.admin ? ' · Administrator' : ''}</Text>
-                    <Text style={st.meta}>{[u.role, u.email, u.mobile, `joined ${nice(u.registered)}`].filter(Boolean).join(' · ')}</Text>
+              <Text style={st.meta}>Staff can open this panel and manage leads and listings. Administrators can also manage accounts.</Text>
+              {users.map(u => {
+                const me = u.id === user.id;
+                return (
+                  <View key={u.id} style={st.userRow}>
+                    <View style={{ flex: 1, minWidth: 220 }}>
+                      <Text style={st.lineT}>{u.name || u.username} <Text style={st.meta}>@{u.username}{me ? ' (you)' : ''}</Text></Text>
+                      <Text style={st.meta}>{[u.email, u.mobile, `joined ${nice(u.registered)}`].filter(Boolean).join(' · ')}</Text>
+                      <Chips>{ROLES.map(r => <Chip key={r} label={r} on={u.role === r} onPress={() => u.role !== r && patchUser(u, { role: r })} />)}</Chips>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <Toggle on={u.staff} label="Staff" disabled={me || u.admin} onPress={() => patchUser(u, { staff: !u.staff })} />
+                      <Toggle on={!!u.admin} label="Admin" disabled={me} onPress={() => ask(u.admin ? 'Remove admin access?' : 'Make this account an administrator?', u.username, 'Yes', () => patchUser(u, { admin: !u.admin }))} />
+                      {!me && <Pressable onPress={() => delUser(u)} style={st.act} accessibilityLabel={`Delete ${u.username}`}><Ionicons name="trash-outline" size={16} color={C.red} /></Pressable>}
+                    </View>
                   </View>
-                  {user.admin && !u.admin && u.id !== user.id ? (
-                    <Pressable onPress={() => toggleStaff(u)} style={[st.toggle, u.staff && st.toggleOn]} accessibilityRole="switch" accessibilityState={{ checked: u.staff }}>
-                      <Text style={[st.toggleTxt, u.staff && { color: C.white }]}>{u.staff ? 'Staff' : 'Not staff'}</Text>
-                    </Pressable>
-                  ) : <Text style={st.tag}>{u.staff ? 'Staff' : ''}</Text>}
-                </View>
-              ))}
+                );
+              })}
             </>
-          ) : <Empty>No users yet.</Empty>
+          ) : <Empty>No accounts yet.</Empty>
         )}
       </Wrap>
     </Page>
+  );
+}
+
+function Toggle({ on, label, onPress, disabled }: { on: boolean; label: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} style={[st.toggle, on && st.toggleOn, disabled && { opacity: 0.5 }]}
+      accessibilityRole="switch" accessibilityState={{ checked: on, disabled }} accessibilityLabel={label}>
+      <Text style={[st.toggleTxt, on && { color: C.white }]}>{on ? `✓ ${label}` : label}</Text>
+    </Pressable>
   );
 }
 
@@ -347,6 +420,7 @@ const st = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   card: { flexGrow: 1, flexBasis: 320, maxWidth: 560, borderWidth: 1, borderColor: C.line, borderRadius: 6, padding: 14, backgroundColor: C.bg },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  btns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   kind: { fontSize: 12, fontFamily: F.b, color: C.mute, textTransform: 'uppercase' },
   date: { fontSize: 12, fontFamily: F.r, color: C.mute },
   who: { fontSize: 17, fontFamily: F.b, color: C.ink, marginTop: 4 },
@@ -358,10 +432,10 @@ const st = StyleSheet.create({
   pill: { fontSize: 13, fontFamily: F.b },
   img: { width: '100%', height: 150, borderRadius: 4, marginBottom: 8, backgroundColor: C.soft },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line },
+  userRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderColor: C.line },
   lineT: { fontSize: 15, fontFamily: F.m, color: C.ink },
-  search: { minHeight: 46, borderWidth: 1, borderColor: C.line, borderRadius: 4, paddingHorizontal: 12, fontSize: 16, fontFamily: F.r, color: C.ink, marginBottom: 6 },
+  search: { minHeight: 42, borderWidth: 1, borderColor: C.line, borderRadius: 4, paddingHorizontal: 12, fontSize: 16, fontFamily: F.r, color: C.ink },
   toggle: { borderWidth: 1, borderColor: C.line, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
   toggleOn: { backgroundColor: C.ok, borderColor: C.ok },
   toggleTxt: { fontSize: 13, fontFamily: F.m, color: C.ink },
-  tag: { fontSize: 13, fontFamily: F.m, color: C.ok },
 });

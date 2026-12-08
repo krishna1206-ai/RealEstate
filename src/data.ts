@@ -28,7 +28,14 @@ export interface Property {
   address?: string;
   added: string; // yyyy-mm-dd
   link: string; // the listing's page on indiaresidential.com
+  // From our API only:
+  review?: Review; // publishing state
+  ownerId?: number | null; // account that added it
+  owner?: string; // its username (admin lists)
+  baths?: number;
 }
+
+export type Review = 'pending' | 'published' | 'rejected';
 
 export interface Requirement {
   id: string;

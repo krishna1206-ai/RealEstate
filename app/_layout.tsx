@@ -22,6 +22,7 @@ import { C, F } from '../src/theme';
 //   /about-us, /contact-us    Company pages
 //   /login, /register         Sign in and create account
 //   /admin                    Admin panel: leads, listing review, users (staff accounts)
+//   /my-listings              Listings you added: status, edit, delete
 // Deep links: indiaresidential://properties/4, indiaresidential://listings/villas ...
 export default function RootLayout() {
   const [loaded] = useFonts({ Roboto_400Regular, Roboto_500Medium, Roboto_700Bold });
@@ -53,6 +54,7 @@ export default function RootLayout() {
           <Stack.Screen name="login" options={{ title: 'Sign in', presentation: 'modal' }} />
           <Stack.Screen name="register" options={{ title: 'Create an account', presentation: 'modal' }} />
           <Stack.Screen name="admin" options={{ title: 'Admin' }} />
+          <Stack.Screen name="my-listings" options={{ title: 'My listings' }} />
           <Stack.Screen name="agent-desk" options={{ title: 'Admin' }} />
         </Stack>
       </StoreProvider>

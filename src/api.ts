@@ -1,27 +1,29 @@
 import { Platform } from 'react-native';
-import { Cat, ListingType, Property, Session, stockPhoto, User } from './data';
+import { Cat, ListingType, Property, Requirement, Enquiry, Review, Role, Session, stockPhoto, User } from './data';
 
 /**
- * The app reads and writes through the client's WordPress site.
- * - ir-app/v1 is our plugin (backend/wordpress). It serves prices and sizes and accepts requirements, enquiries, accounts and listings.
- * - wp/v2 is WordPress's public API. Until the plugin is installed, listings are read from it (no prices or sizes there).
- * Set EXPO_PUBLIC_API_URL to point the app at another site, e.g. a staging copy.
+ * Where the app's data comes from.
+ * - Our API (backend/, Node + PostgreSQL) when EXPO_PUBLIC_API_URL is set, e.g. http://192.168.1.68:4000/api.
+ *   It holds the listings, accounts, requirements and enquiries, and the admin side.
+ * - Otherwise, or while our API cannot be reached, listings are read from indiaresidential.com's public WordPress API
+ *   (read-only, no prices), and the admin side runs in demo mode on the device.
  */
-export const API_ROOT = (process.env.EXPO_PUBLIC_API_URL || 'https://indiaresidential.com/wp-json').replace(/\/$/, '');
-const IR = `${API_ROOT}/ir-app/v1`;
-const WP = `${API_ROOT}/wp/v2`;
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/$/, '');
+const WP = `${(process.env.EXPO_PUBLIC_WP_URL || 'https://indiaresidential.com/wp-json').replace(/\/$/, '')}/wp/v2`;
 
-export type Mode = 'plugin' | 'wp';
+export type Mode = 'api' | 'wp';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public code = '') {
     super(message);
   }
-  /** The site answered but our plugin is not installed on it. */
-  get noPlugin() { return this.status === 404 && this.code === 'rest_no_route'; }
+  /** The app has no API set up, so there is nowhere to save. */
+  get noServer() { return this.code === 'no_api'; }
   /** No answer at all: offline, DNS, CORS or a timeout. */
   get offline() { return this.status === 0; }
 }
+
+const noApi = () => new ApiError('Saving to our server is not switched on in this version of the app. Please call us.', 0, 'no_api');
 
 async function call<T>(url: string, init: RequestInit = {}, token?: string, timeout = 30000): Promise<{ data: T; res: Response }> {
   const ctl = new AbortController();
@@ -47,8 +49,12 @@ async function call<T>(url: string, init: RequestInit = {}, token?: string, time
 }
 
 const get = <T>(url: string, token?: string) => call<T>(url, {}, token).then(r => r.data);
-const post = <T>(path: string, body: unknown, token?: string) =>
-  call<T>(`${IR}${path}`, { method: 'POST', body: JSON.stringify(body ?? {}) }, token).then(r => r.data);
+
+/** A request to our API. */
+function api<T>(path: string, method = 'GET', body?: unknown, token?: string | null): Promise<T> {
+  if (!API_URL) return Promise.reject(noApi());
+  return call<T>(`${API_URL}${path}`, body === undefined ? { method } : { method, body: JSON.stringify(body) }, token ?? undefined).then(r => r.data);
+}
 
 /* ---------------------------------------------------------------- text helpers */
 
@@ -61,14 +67,19 @@ export const htmlToText = (html: string) =>
     .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 const first = (s: string) => decode(s).split(',')[0].trim();
 
-/* ---------------------------------------------------------------- listing model */
+/* ---------------------------------------------------------------- listings from our API */
 
-/** One listing as both sources can describe it. */
-interface Raw {
-  id: number; t: string; cat: string[]; act: string[]; city: string; area: string; state: string; stat: string[]; f: string[];
-  zip: string; price: number; pl: string; plb: string; size: number; lot: number; beds: number; feat: boolean; by: string;
-  img: string; imgAlt: string; date: string; link: string;
-}
+/** Our API already uses the app's shape; this fills in photos for listings that have none. */
+const fromApi = (p: Property): Property => ({
+  ...p,
+  img: p.img || stockPhoto(p.type),
+  imgAlt: p.imgAlt || stockPhoto(p.type),
+  photos: p.photos?.length ? p.photos : [p.img || stockPhoto(p.type)],
+  desc: p.desc || undefined,
+  address: p.address || undefined,
+});
+
+/* ---------------------------------------------------------------- listings from WordPress (fallback) */
 
 function typeOf(cats: string[], title: string): Cat {
   const c = cats.join('|').toLowerCase();
@@ -84,43 +95,8 @@ function typeOf(cats: string[], title: string): Cat {
   return 'Apartment';
 }
 
-const bhkIn = (s: string) => +(s.match(/(\d)\s*-?\s*bhk/i)?.[1] ?? 0);
+const bhkIn = (s: string) => +(s.match(/(\d)(?:\s*[,&/-]\s*\d)*\s*-?\s*bhk/i)?.[1] ?? 0);
 const sqftIn = (s: string) => +(s.match(/([\d,]{3,7})\s*(?:sq\.?\s*ft|sqft|sft|square feet)/i)?.[1].replace(/,/g, '') ?? 0);
-
-export function toProperty(r: Raw): Property {
-  const name = decode(r.t).trim() || `Listing ${r.id}`;
-  const type = typeOf(r.cat, name);
-  const listing: ListingType = r.act.some(a => /resale/i.test(a)) ? 'Resale' : 'New Booking';
-  const sqft = r.size || (type === 'Plot' ? r.lot : 0) || sqftIn(name);
-  // The site sometimes gives a rate per ft² ("2499" with a "/sq.ft" label) instead of a total.
-  const perSqft = /sq|ft|sft/i.test(r.pl) || (r.price > 0 && r.price < 50000);
-  const rate = perSqft ? r.price : 0;
-  const price = perSqft ? (sqft ? rate * sqft : 0) : r.price;
-  const bhk = type === 'Plot' ? 0 : r.beds || bhkIn(r.cat.join(' ')) || bhkIn(name);
-  const tags = r.stat.filter(s => !/^(active|available|sale)$/i.test(s));
-  return {
-    id: r.id, name, builder: decode(r.by || '').trim(), city: first(r.city), area: first(r.area), state: first(r.state), pin: r.zip || '',
-    type, listing, featured: r.feat || tags.some(s => /hot/i.test(s)), tag: tags[0] ?? '', status: /ready to (move|occupy)/i.test(name) ? 'Ready' : '',
-    configs: [{ bhk, sqft, price }], rate, priceNote: decode(r.plb || '').trim(),
-    amen: r.f.map(decode), img: r.img || stockPhoto(type), imgAlt: r.imgAlt || stockPhoto(type), photos: [],
-    added: r.date.slice(0, 10), link: r.link,
-  };
-}
-
-/* ---------------------------------------------------------------- listings: plugin feed */
-
-interface Feed {
-  count: number;
-  features: Record<string, string>;
-  items: (Omit<Raw, 'f' | 'imgAlt' | 'link'> & { f: number[] })[];
-}
-
-async function listingsFromPlugin(): Promise<Property[]> {
-  const feed = await get<Feed>(`${IR}/listings`);
-  return feed.items.map(i => toProperty({ ...i, f: i.f.map(id => feed.features[id]).filter(Boolean), imgAlt: '', link: '' }));
-}
-
-/* ---------------------------------------------------------------- listings: public WordPress API */
 
 const TAXES = ['property_category', 'property_action_category', 'property_city', 'property_area', 'property_county_state', 'property_status', 'property_features'] as const;
 type Tax = (typeof TAXES)[number];
@@ -149,30 +125,27 @@ async function terms(): Promise<Terms> {
   return termCache;
 }
 
-/**
- * Card photos are worked out from the original's file name. WordPress makes fixed-size crops of every upload:
- * the theme's 1110×385 banner crop suits the cards, and 300×300 exists on nearly every photo as the fallback.
- */
+/** WordPress makes fixed-size crops of every upload: 1110×385 suits the cards, 300×300 is the fallback. */
 const crop = (src: string, size: string) => src.replace(/-scaled(\.\w+)$/i, '$1').replace(/(\.\w+)$/, `-${size}$1`);
 
 function fromWp(l: WpListing, tm: Terms, img: string): Property {
   const names = (t: Tax) => ((l[t] as number[] | undefined) ?? []).map(id => tm[t][id]).filter(Boolean);
-  return toProperty({
-    id: l.id, t: l.title.rendered, cat: names('property_category'), act: names('property_action_category'),
-    city: names('property_city').join(', '), area: names('property_area').join(', '), state: names('property_county_state').join(', '),
-    stat: names('property_status'), f: names('property_features'), zip: '', price: 0, pl: '', plb: '', size: 0, lot: 0, beds: 0,
-    feat: false, by: '', img: img ? crop(img, '1110x385') : '', imgAlt: img ? crop(img, '300x300') : '', date: l.date, link: l.link,
-  });
+  const name = decode(l.title.rendered).trim() || `Listing ${l.id}`;
+  const cats = names('property_category');
+  const type = typeOf(cats, name);
+  const tags = names('property_status').filter(s => !/^(active|available|sale)$/i.test(s));
+  return {
+    id: l.id, name, builder: '', city: first(names('property_city').join(', ')), area: first(names('property_area').join(', ')),
+    state: first(names('property_county_state').join(', ')), pin: '', type,
+    listing: (names('property_action_category').some(a => /resale/i.test(a)) ? 'Resale' : 'New Booking') as ListingType,
+    featured: tags.some(s => /hot/i.test(s)), tag: tags[0] ?? '', status: /ready to (move|occupy)/i.test(name) ? 'Ready' : '',
+    configs: [{ bhk: type === 'Plot' ? 0 : bhkIn(cats.join(' ')) || bhkIn(name), sqft: sqftIn(name), price: 0 }], rate: 0, priceNote: '',
+    amen: names('property_features'), img: img ? crop(img, '1110x385') : stockPhoto(type), imgAlt: img ? crop(img, '300x300') : stockPhoto(type),
+    photos: [], added: l.date.slice(0, 10), link: l.link,
+  };
 }
 
-/** Downloads every published listing. onProgress gets the list so far while pages arrive. */
-export async function fetchListings(onProgress: (items: Property[], mode: Mode) => void): Promise<{ mode: Mode; items: Property[] }> {
-  try {
-    const items = await listingsFromPlugin();
-    return { mode: 'plugin', items };
-  } catch (e) {
-    if (!(e instanceof ApiError) || !e.noPlugin) throw e;
-  }
+async function listingsFromWp(onProgress: (items: Property[], mode: Mode) => void): Promise<Property[]> {
   const tm = await terms();
   const fields = ['id', 'date', 'title', 'link', 'featured_media', ...TAXES].join(',');
   const out: Property[] = [];
@@ -190,91 +163,122 @@ export async function fetchListings(onProgress: (items: Property[], mode: Mode) 
     })());
   });
   await Promise.all(pending);
-  return { mode: 'wp', items: out };
+  return out;
 }
 
-/** Description, address and gallery for one listing, plus the listing itself (for links opened before the list loads). */
-export async function fetchDetail(id: number, mode: Mode | null): Promise<Property> {
-  if (mode !== 'wp') {
-    try {
-      const d = await get<Feed['items'][0] & { features: string[]; desc: string; address: string; gallery: string[]; link: string }>(`${IR}/listings/${id}`);
-      const p = toProperty({ ...d, f: d.features, imgAlt: '' });
-      return { ...p, desc: d.desc, address: d.address, photos: d.gallery.length ? d.gallery : [p.img] };
-    } catch (e) {
-      if (!(e instanceof ApiError) || !e.noPlugin) throw e;
-    }
-  }
+async function detailFromWp(id: number): Promise<Property> {
   const fields = ['id', 'date', 'title', 'link', 'featured_media', 'content', ...TAXES].join(',');
+  type Media = { id: number; source_url: string; media_details?: { sizes?: Record<string, { source_url: string }> } };
   const [l, tm, media] = await Promise.all([
     get<WpListing & { content: { rendered: string } }>(`${WP}/estate_property/${id}?_fields=${fields}`),
     terms(),
-    get<{ id: number; source_url: string; media_details?: { sizes?: Record<string, { source_url: string }> } }[]>(
-      `${WP}/media?parent=${id}&per_page=30&orderby=id&order=asc&_fields=id,source_url,media_details`).catch(() => []),
+    get<Media[]>(`${WP}/media?parent=${id}&per_page=30&orderby=id&order=asc&_fields=id,source_url,media_details`).catch(() => [] as Media[]),
   ]);
-  const cover = l.featured_media ? media.find(m => m.id === l.featured_media) ?? (await get<{ id: number; source_url: string }>(`${WP}/media/${l.featured_media}?_fields=id,source_url`).catch(() => null)) : null;
+  const cover = l.featured_media
+    ? media.find(m => m.id === l.featured_media) ?? (await get<Media>(`${WP}/media/${l.featured_media}?_fields=id,source_url`).catch(() => null))
+    : null;
   const p = fromWp(l, tm, cover?.source_url ?? '');
-  const big = (m: { source_url: string; media_details?: { sizes?: Record<string, { source_url: string }> } }) =>
-    m.media_details?.sizes?.large?.source_url ?? m.source_url;
+  const big = (m: Media) => m.media_details?.sizes?.large?.source_url ?? m.source_url;
   const gallery = [...(cover ? [cover] : []), ...media.filter(m => m.id !== cover?.id)].map(big);
   return { ...p, desc: htmlToText(l.content.rendered), photos: gallery.length ? gallery : [p.img] };
 }
 
-/* ---------------------------------------------------------------- submissions, accounts and leads (plugin only) */
+/* ---------------------------------------------------------------- listings */
 
-export const sendLead = (path: 'requirements' | 'enquiries', body: Record<string, unknown>, token?: string) =>
-  post<{ id: number; ok: boolean }>(`/${path}`, body, token);
+/** Every published listing, newest first. Uses our API, or the website while our API cannot be reached. */
+export async function fetchListings(onProgress: (items: Property[], mode: Mode) => void): Promise<{ mode: Mode; items: Property[] }> {
+  if (API_URL) {
+    try {
+      const feed = await api<{ items: Property[] }>('/listings');
+      return { mode: 'api', items: feed.items.map(fromApi) };
+    } catch (e) {
+      if (!(e instanceof ApiError) || !(e.offline || e.status >= 500)) throw e;
+      // our server is down: show the website's listings meanwhile
+    }
+  }
+  return { mode: 'wp', items: await listingsFromWp(onProgress) };
+}
 
-export const apiLogin = (login: string, password: string) => post<Session>('/auth/login', { login, password });
-export const apiRegister = (u: { username: string; email: string; mobile: string; role: string; password: string }) => post<Session>('/auth/register', u);
-export const apiLogout = (token: string) => post('/auth/logout', {}, token).catch(() => null);
-export const apiMe = (token: string) => get<User>(`${IR}/me`, token);
-
-export interface LeadRow extends Record<string, unknown> { id: number; at: string; status: string }
-export const apiLeads = (token: string) => get<{ requirements: LeadRow[]; enquiries: LeadRow[] }>(`${IR}/leads`, token);
+/** Description, address and gallery for one listing. */
+export async function fetchDetail(id: number, mode: Mode | null, token?: string | null): Promise<Property> {
+  if (mode !== 'wp' && API_URL) return fromApi(await api<Property>(`/listings/${id}`, 'GET', undefined, token));
+  return detailFromWp(id);
+}
 
 export interface Photo { uri: string; name?: string | null; type?: string | null }
 
-async function upload(p: Photo, token: string): Promise<number> {
+/** Uploads one photo; returns the address to save on the listing. Photos already on a server are kept as they are. */
+async function upload(p: Photo, token: string): Promise<string> {
+  if (/^https?:\/\//.test(p.uri)) return p.uri;
+  if (!API_URL) throw noApi();
   const fd = new FormData();
   const type = p.type || 'image/jpeg';
   const name = p.name || `photo.${type.split('/')[1] || 'jpg'}`;
   if (Platform.OS === 'web') fd.append('file', await (await fetch(p.uri)).blob(), name);
   else fd.append('file', { uri: p.uri, name, type } as unknown as Blob);
-  const { data } = await call<{ id: number }>(`${IR}/media`, { method: 'POST', body: fd }, token, 120000);
-  return data.id;
+  const { data } = await call<{ url: string; src: string }>(`${API_URL}/media`, { method: 'POST', body: fd }, token, 120000);
+  return data.url;
 }
 
-export interface NewListing {
-  title: string; builder: string; description: string; category: string; listing: string; status: string;
-  city: string; area: string; zip: string; address: string; price: number; size: number; beds: number; baths: number; features: string[];
+export interface ListingInput {
+  title: string; builder: string; description: string; type: Cat; listing: ListingType; possession: string;
+  city: string; area: string; pin: string; address: string; price: number; sqft: number; bhk: number; baths: number; amenities: string[];
 }
 
-/** Uploads the photos, then submits the listing. It waits in WP admin for the client to review and publish. */
-export async function submitListing(l: NewListing, photos: Photo[], token: string, onStep?: (s: string) => void) {
-  const ids: number[] = [];
+/** Adds a listing (id omitted) or saves changes to one. Staff listings go live at once; others wait for review. */
+export async function saveListing(l: ListingInput, photos: Photo[], token: string, id?: number, onStep?: (s: string) => void) {
+  const images: string[] = [];
   for (let i = 0; i < photos.length; i++) {
-    onStep?.(`Uploading photo ${i + 1} of ${photos.length}…`);
-    ids.push(await upload(photos[i], token));
+    if (!/^https?:\/\//.test(photos[i].uri)) onStep?.(`Uploading photo ${i + 1} of ${photos.length}…`);
+    images.push(await upload(photos[i], token));
   }
-  onStep?.('Sending listing…');
-  return post<{ id: number; status: string }>('/listings', { ...l, photos: ids }, token);
+  onStep?.('Saving…');
+  const p = await api<Property>(id ? `/listings/${id}` : '/listings', id ? 'PUT' : 'POST', { ...l, images }, token);
+  return fromApi(p);
 }
+
+export const apiMyListings = (token: string) => api<Property[]>('/listings/mine', 'GET', undefined, token).then(xs => xs.map(fromApi));
+export const apiDeleteListing = (token: string, id: number) => api<{ id: number }>(`/listings/${id}`, 'DELETE', undefined, token);
+
+/* ---------------------------------------------------------------- forms, accounts */
+
+export const sendLead = (path: 'requirements' | 'enquiries', body: Record<string, unknown>, token?: string) =>
+  api<{ id: number; ok: boolean }>(`/${path}`, 'POST', body, token);
+
+export const apiLogin = (login: string, password: string) => api<Session>('/auth/login', 'POST', { login, password });
+export const apiRegister = (u: { username: string; email: string; mobile: string; role: Role; password: string; name?: string }) =>
+  api<Session>('/auth/register', 'POST', u);
+export const apiLogout = (token: string) => api('/auth/logout', 'POST', {}, token).catch(() => null);
+export const apiMe = (token: string) => api<User>('/auth/me', 'GET', undefined, token);
+export const apiUpdateMe = (token: string, u: { name?: string; email?: string; mobile?: string; password?: string; newPassword?: string }) =>
+  api<User>('/auth/me', 'PUT', u, token);
 
 /* ---------------------------------------------------------------- admin side (staff accounts) */
 
 export const LEAD_STATUSES = ['New', 'Called', 'Site visit booked', 'Closed'] as const;
-export const apiLeadStatus = (token: string, id: number, status: string) => post<{ id: number; status: string }>(`/leads/${id}`, { status }, token);
 
-export interface Submitter { username: string; mobile: string; email: string; builder: string; status: string }
-export interface Pending { p: Property; sub: Submitter }
-export const apiPending = (token: string) =>
-  get<(Feed['items'][0] & { desc: string; address: string; gallery: string[]; sub: Submitter })[]>(`${IR}/pending`, token).then(rows =>
-    rows.map(r => {
-      const p = toProperty({ ...r, f: [], imgAlt: '', link: '' });
-      return { p: { ...p, desc: r.desc, address: r.address, photos: r.gallery }, sub: r.sub };
-    }));
-export const apiReview = (token: string, id: number, action: 'publish' | 'reject') => post<{ id: number; status: string }>(`/pending/${id}`, { action }, token);
-
+export type ServerRequirement = Omit<Requirement, 'amen'> & { email: string; amen: string[]; matches: number[]; status: string };
+export type ServerEnquiry = Enquiry & { id: string; status: string };
+export interface Stats { published: number; pending: number; rejected: number; requirements: number; enquiries: number; new_leads: number; users: number }
 export interface AppUser extends User { registered: string }
-export const apiUsers = (token: string) => get<AppUser[]>(`${IR}/users`, token);
-export const apiSetStaff = (token: string, id: number, staff: boolean) => post<AppUser>(`/users/${id}`, { staff }, token);
+
+export const apiStats = (token: string) => api<Stats>('/admin/stats', 'GET', undefined, token);
+export const apiLeads = (token: string) => api<{ requirements: ServerRequirement[]; enquiries: ServerEnquiry[] }>('/admin/leads', 'GET', undefined, token);
+export const apiLeadStatus = (token: string, kind: 'requirements' | 'enquiries', id: string, status: string) =>
+  api<{ id: number; status: string }>(`/admin/${kind}/${id}`, 'PATCH', { status }, token);
+export const apiDeleteLead = (token: string, kind: 'requirements' | 'enquiries', id: string) =>
+  api<{ id: number }>(`/admin/${kind}/${id}`, 'DELETE', undefined, token);
+
+export const apiAdminListings = (token: string, opts: { status?: Review | ''; q?: string } = {}) => {
+  const qs = new URLSearchParams();
+  if (opts.status) qs.set('status', opts.status);
+  if (opts.q) qs.set('q', opts.q);
+  return api<Property[]>(`/admin/listings?${qs}`, 'GET', undefined, token).then(xs => xs.map(fromApi));
+};
+export const apiSetListing = (token: string, id: number, patch: { status?: Review; featured?: boolean; tag?: string }) =>
+  api<Property>(`/admin/listings/${id}`, 'PATCH', patch, token).then(fromApi);
+
+export const apiUsers = (token: string) => api<AppUser[]>('/admin/users', 'GET', undefined, token);
+export const apiSetUser = (token: string, id: number, patch: { staff?: boolean; admin?: boolean; role?: Role; name?: string; mobile?: string }) =>
+  api<AppUser>(`/admin/users/${id}`, 'PATCH', patch, token);
+export const apiDeleteUser = (token: string, id: number) => api<{ id: number }>(`/admin/users/${id}`, 'DELETE', undefined, token);

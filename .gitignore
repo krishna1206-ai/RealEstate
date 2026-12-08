@@ -6,3 +6,11 @@ android/
 ios/
 *.log
 .DS_Store
+
+# backend
+backend/.env
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Local app settings
+.env.local

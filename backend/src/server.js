@@ -1,0 +1,41 @@
+require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
+const path = require('path');
+const express = require('express');
+const cors = require('cors');
+const { pool } = require('./db');
+const { readUser } = require('./auth');
+
+const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()) : true }));
+app.use(express.json({ limit: '1mb' }));
+app.use('/uploads', express.static(path.join(__dirname, '../uploads'), { maxAge: '30d', index: false }));
+
+const api = express.Router();
+api.use(readUser);
+api.get('/health', async (req, res) => {
+  await pool.query('SELECT 1');
+  res.json({ ok: true, service: 'india-residential-api' });
+});
+api.use('/auth', require('./routes/auth'));
+api.use('/listings', require('./routes/listings'));
+api.use('/media', require('./routes/media'));
+api.use('/', require('./routes/leads'));
+api.use('/admin', require('./routes/admin'));
+api.use((req, res) => res.status(404).json({ message: 'Not found.', code: 'not_found' }));
+app.use('/api', api);
+
+app.get('/', (req, res) => res.json({ ok: true, api: '/api' }));
+
+// Errors as JSON: { message }. Unexpected ones are logged and kept vague.
+app.use((err, req, res, next) => {
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ message: 'The request was not valid JSON.' });
+  if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ message: 'Photos must be under 8 MB.' });
+  if (err.status && err.status < 500) return res.status(err.status).json({ message: err.message });
+  console.error(err);
+  res.status(500).json({ message: 'Something went wrong on our side. Please try again.' });
+});
+
+const port = Number(process.env.PORT) || 4000;
+app.listen(port, '0.0.0.0', () => console.log(`India Residential API on http://localhost:${port}/api`));

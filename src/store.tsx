@@ -19,7 +19,7 @@ interface Store {
   props: Property[];
   loading: boolean;
   loadError: string;
-  /** Where listings came from: our plugin (full details) or WordPress's public API (no prices). */
+  /** Where listings came from: our API (full details) or the website's public data (no prices) while our API is unavailable. */
   mode: Mode | null;
   refresh: () => void;
   byId: (id: number) => Property | undefined;
@@ -40,16 +40,18 @@ interface Store {
   register: (u: { username: string; email: string; mobile: string; role: Role; password: string }) => Promise<string | null>;
   login: (id: string, password: string) => Promise<{ error?: string; user?: User }>;
   logout: () => void;
-  /** Signed in with the demo admin account: the website has no plugin yet, so admin data lives on this device. */
+  /** Signed in with the demo admin account: this build has no API, so admin data lives on this device. */
   demo: boolean;
   addLocalListing: (p: Property, review: LocalListing['review']) => void;
   reviewLocal: (id: number, review: LocalListing['review']) => void;
   setLocalStatus: (leadId: string, status: string) => void;
+  /** Replace the signed-in user's details, e.g. after editing the profile. */
+  setUser: (u: User) => void;
 }
 
 /**
- * Demo admin login, used only while the website has no plugin (there is no server to check a password against).
- * It opens the admin screens with data from this device. Once the plugin is live, sign-in always goes to the server.
+ * Demo admin login, used only when the app has no API set up (there is no server to check a password against).
+ * It opens the admin screens with data from this device. With the API set up, sign-in always goes to the server.
  */
 const DEMO = { login: 'admin', password: 'password', token: 'demo' };
 const DEMO_USER: User = { id: 0, username: 'admin', name: 'Admin (demo)', email: '', mobile: '', role: 'Agent', staff: true, admin: true };
@@ -58,7 +60,7 @@ const Ctx = createContext<Store | null>(null);
 
 const authError = (e: unknown) =>
   e instanceof ApiError
-    ? e.noPlugin ? 'Accounts are not switched on yet on our website. Please call us and we will help you.' : e.message
+    ? e.noServer ? 'Accounts are not switched on yet in this version of the app. Please call us and we will help you.' : e.message
     : 'Something went wrong. Please try again.';
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -130,12 +132,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [state.mine, remote],
   );
 
-  // The demo login stops once the website has the plugin: sign in with a real account instead.
+  // The demo login stops once our API is in use: sign in with a real account instead.
   useEffect(() => {
-    if (demo && mode === 'plugin') setState(s => ({ ...s, session: null }));
+    if (demo && mode === 'api') setState(s => ({ ...s, session: null }));
   }, [demo, mode]);
 
-  // Check the saved sign-in is still valid, and pick up role or staff changes made in WP admin.
+  // Check the saved sign-in is still valid, and pick up role or staff changes made by an admin.
   useEffect(() => {
     if (!ready || !token || token === DEMO.token) return;
     apiMe(token)
@@ -157,19 +159,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const sent: Outbox[] = [];
     for (const o of stateRef.current.outbox) {
       try { await sendLead(o.path, o.body, serverToken()); sent.push(o); }
-      catch (e) { if (!(e instanceof ApiError) || e.offline || e.noPlugin || e.status >= 500) break; sent.push(o); /* rejected for good: drop it */ }
+      catch (e) { if (!(e instanceof ApiError) || e.offline || e.noServer || e.status >= 500) break; sent.push(o); /* rejected for good: drop it */ }
     }
     if (sent.length) setState(s => ({ ...s, outbox: s.outbox.filter(o => !sent.includes(o)) }));
     flushing.current = false;
   }, []);
-  useEffect(() => { if (ready && mode === 'plugin') flush(); }, [ready, mode, flush]);
+  useEffect(() => { if (ready && mode === 'api') flush(); }, [ready, mode, flush]);
 
   const submit = useCallback(async (path: Outbox['path'], body: Record<string, unknown>): Promise<Sent> => {
     try {
       await sendLead(path, { ...body, website: '' }, serverToken());
       return 'sent';
     } catch (e) {
-      if (e instanceof ApiError && !e.offline && !e.noPlugin && e.status < 500) throw e; // a real validation error: show it
+      if (e instanceof ApiError && !e.offline && !e.noServer && e.status < 500) throw e; // a real validation error: show it
       setState(s => ({ ...s, outbox: [...s.outbox, { path, body: { ...body, website: '' }, at: today() }] }));
       return 'queued';
     }
@@ -179,7 +181,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const loadDetail = useCallback(async (id: number) => {
     if (id < 0) return null; // a demo listing kept on this device
     try {
-      const d = await fetchDetail(id, mode);
+      const d = await fetchDetail(id, mode, serverToken());
       setDetails(x => ({ ...x, [id]: d }));
       return d;
     } catch {
@@ -259,7 +261,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setState(s => ({ ...s, session }));
       return { user: session.user };
     } catch (e) {
-      if (e instanceof ApiError && e.noPlugin && id.trim().toLowerCase() === DEMO.login && password.trim().toLowerCase() === DEMO.password) {
+      if (e instanceof ApiError && e.noServer && id.trim().toLowerCase() === DEMO.login && password.trim().toLowerCase() === DEMO.password) {
         setState(s => ({ ...s, session: { token: DEMO.token, user: DEMO_USER } }));
         return { user: DEMO_USER };
       }
@@ -284,12 +286,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setState(s => ({ ...s, leadStatus: { ...s.leadStatus, [leadId]: status } }));
   }, []);
 
+  const setUser = useCallback((u: User) => setState(s => (s.session ? { ...s, session: { ...s.session, user: u } } : s)), []);
+
   const value = useMemo<Store>(() => ({
     ready, state, props, loading, loadError, mode, refresh: () => refresh(remote.length > 0), byId, loadDetail, cities, areasIn,
     draft, setDraft, patchDraft, saveReq, delReq, addEnq, toggleFav, toggleCompare, clearCompare, user, token, register, login, logout,
-    demo, addLocalListing, reviewLocal, setLocalStatus,
+    demo, addLocalListing, reviewLocal, setLocalStatus, setUser,
   }), [ready, state, props, remote, loading, loadError, mode, refresh, byId, loadDetail, cities, areasIn, draft, setDraft, patchDraft, saveReq, delReq, addEnq,
-    toggleFav, toggleCompare, clearCompare, user, token, register, login, logout, demo, addLocalListing, reviewLocal, setLocalStatus]);
+    toggleFav, toggleCompare, clearCompare, user, token, register, login, logout, demo, addLocalListing, reviewLocal, setLocalStatus, setUser]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
