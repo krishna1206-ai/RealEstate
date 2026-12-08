@@ -9,6 +9,13 @@ const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()) : true }));
+// One line per request (method, path, status, time, caller) to help trace problems.
+app.use((req, res, next) => {
+  const t = Date.now();
+  res.on('finish', () => console.log(`${new Date().toISOString().slice(11, 19)} ${req.method} ${req.originalUrl.split('?')[0]} ${res.statusCode} ${Date.now() - t}ms ${req.ip}`));
+  res.on('close', () => { if (!res.writableFinished) console.log(`${req.method} ${req.originalUrl.split('?')[0]} ABORTED after ${Date.now() - t}ms ${req.ip}`); });
+  next();
+});
 app.use(express.json({ limit: '1mb' }));
 app.use('/uploads', express.static(path.join(__dirname, '../uploads'), { maxAge: '30d', index: false }));
 

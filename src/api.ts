@@ -35,7 +35,11 @@ async function call<T>(url: string, init: RequestInit = {}, token?: string, time
   try {
     res = await fetch(url, { ...init, headers, signal: ctl.signal });
   } catch {
-    throw new ApiError('Could not reach the server. Check your internet connection.', 0);
+    // While testing on a local network, say which address failed: the phone must be on the same Wi-Fi as that computer.
+    const local = __DEV__ && API_URL && url.startsWith(API_URL) ? API_URL.replace(/^https?:\/\//, '').replace(/\/api$/, '') : '';
+    throw new ApiError(local
+      ? `Could not reach the server at ${local}. Check this phone is on the same Wi-Fi as the computer running it.`
+      : 'Could not reach the server. Check your internet connection.', 0);
   } finally {
     clearTimeout(timer);
   }
