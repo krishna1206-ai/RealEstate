@@ -209,12 +209,18 @@ export async function fetchDetail(id: number, mode: Mode | null, token?: string 
   return detailFromWp(id);
 }
 
-export interface Photo { uri: string; name?: string | null; type?: string | null }
+/** A photo picked for a listing. On phones base64 holds the image as text, which is how it is sent. */
+export interface Photo { uri: string; name?: string | null; type?: string | null; base64?: string | null }
 
 /** Uploads one photo; returns the address to save on the listing. Photos already on a server are kept as they are. */
 async function upload(p: Photo, token: string): Promise<string> {
   if (/^https?:\/\//.test(p.uri)) return p.uri;
   if (!API_URL) throw noApi();
+  if (p.base64) {
+    // Phones: JSON works on every device, where form uploads can fail on Android.
+    const { data } = await call<{ url: string }>(`${API_URL}/media`, { method: 'POST', body: JSON.stringify({ data: p.base64, type: p.type }) }, token, 180000);
+    return data.url;
+  }
   const fd = new FormData();
   const type = p.type || 'image/jpeg';
   const name = p.name || `photo.${type.split('/')[1] || 'jpg'}`;
@@ -240,6 +246,11 @@ export async function saveListing(l: ListingInput, photos: Photo[], token: strin
   const p = await api<Property>(id ? `/listings/${id}` : '/listings', id ? 'PUT' : 'POST', { ...l, images }, token);
   return fromApi(p);
 }
+
+/** Sends an error the app showed to the server log, so problems on phones can be traced (best effort). */
+export const reportError = (where: string, message: string, token?: string | null) => {
+  if (API_URL) api('/client-log', 'POST', { where, message, platform: Platform.OS }, token).catch(() => {});
+};
 
 export const apiMyListings = (token: string) => api<Property[]>('/listings/mine', 'GET', undefined, token).then(xs => xs.map(fromApi));
 export const apiDeleteListing = (token: string, id: number) => api<{ id: number }>(`/listings/${id}`, 'DELETE', undefined, token);

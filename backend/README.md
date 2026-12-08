@@ -12,7 +12,7 @@ npm install
 cp .env.example .env      # then fill in the database password and a long random JWT_SECRET
 npm run setup             # creates the database and tables, and the first admin account
 npm run import            # copies the published listings from indiaresidential.com (about 2 minutes)
-npm run dev               # http://localhost:4000/api, restarts on code changes
+npm start                 # http://localhost:4000/api   (npm run dev restarts on code changes; only while editing code)
 ```
 
 `npm run setup` and `npm run import` are safe to run again. The import matches listings on their website id and updates them, keeping prices, sizes and BHK that staff have filled in.
@@ -49,7 +49,8 @@ All paths start with `/api`. Send JSON; errors come back as `{ "message": "..." 
 | `POST /listings` | signed in | Add. Staff listings go live at once; others wait for review |
 | `PUT /listings/:id` | owner or staff | Edit. An owner's edit goes back for review |
 | `DELETE /listings/:id` | owner or staff | Delete |
-| `POST /media` | signed in | Upload one photo (form field `file`; JPEG, PNG or WebP, up to 8 MB) → `{ url, src }`. Put `url` in the listing's `images` |
+| `POST /media` | signed in | Upload one photo: a form with field `file`, or JSON `{ data: base64 }` (what phones send). JPEG, PNG or WebP, up to 8 MB → `{ url, src }`. Put `url` in the listing's `images` |
+| `POST /client-log` | anyone | `{ where, message }`: the app reports errors it showed, written to the server log |
 | `POST /requirements`, `POST /enquiries` | anyone | The app's forms |
 | `GET /admin/stats` | staff | Counts for the overview |
 | `GET /admin/leads` | staff | Requirements and enquiries |

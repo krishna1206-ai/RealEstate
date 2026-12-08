@@ -51,7 +51,7 @@ Routes follow website-style paths, and work as deep links (`indiaresidential://p
 Run both together:
 
 ```bash
-cd backend && npm install && npm run setup && npm run import && npm run dev   # API on http://localhost:4000/api
+cd backend && npm install && npm run setup && npm run import && npm start    # API on http://localhost:4000/api
 npx expo start --web                                                         # the app, in another terminal
 ```
 

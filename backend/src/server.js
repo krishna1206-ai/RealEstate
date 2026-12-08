@@ -16,7 +16,8 @@ app.use((req, res, next) => {
   res.on('close', () => { if (!res.writableFinished) console.log(`${req.method} ${req.originalUrl.split('?')[0]} ABORTED after ${Date.now() - t}ms ${req.ip}`); });
   next();
 });
-app.use(express.json({ limit: '1mb' }));
+const smallJson = express.json({ limit: '1mb' });
+app.use((req, res, next) => (req.path.startsWith('/api/media') ? next() : smallJson(req, res, next)));
 app.use('/uploads', express.static(path.join(__dirname, '../uploads'), { maxAge: '30d', index: false }));
 
 const api = express.Router();
@@ -30,6 +31,11 @@ api.use('/auth', require('./routes/auth'));
 api.use('/listings', require('./routes/listings'));
 api.use('/media', require('./routes/media'));
 api.use('/', require('./routes/leads'));
+// The app reports errors it shows to people, so problems on phones can be traced here.
+api.post('/client-log', (req, res) => {
+  console.log(`APP ${req.user ? req.user.username : 'guest'} ${req.ip}: ${String(req.body?.where ?? '').slice(0, 60)}: ${String(req.body?.message ?? '').slice(0, 400)}`);
+  res.json({ ok: true });
+});
 api.use('/admin', require('./routes/admin'));
 api.use((req, res) => res.status(404).json({ message: 'Not found.', code: 'not_found' }));
 app.use('/api', api);
@@ -39,6 +45,7 @@ app.get('/', (req, res) => res.json({ ok: true, api: '/api' }));
 // Errors as JSON: { message }. Unexpected ones are logged and kept vague.
 app.use((err, req, res, next) => {
   if (err.type === 'entity.parse.failed') return res.status(400).json({ message: 'The request was not valid JSON.' });
+  if (err.type === 'entity.too.large') return res.status(413).json({ message: req.path.startsWith('/api/media') ? 'Photos must be under 8 MB.' : 'That was too much data to send.' });
   if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ message: 'Photos must be under 8 MB.' });
   if (err.status && err.status < 500) return res.status(err.status).json({ message: err.message });
   console.error(err);

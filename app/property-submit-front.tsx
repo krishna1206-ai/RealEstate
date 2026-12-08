@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ApiError, fetchDetail, Photo, saveListing } from '../src/api';
+import { ApiError, fetchDetail, Photo, reportError, saveListing } from '../src/api';
 import { Btn, Chip, Chips, Empty, Field, Label, Note, Page, Panel, Seg, Select, Wrap } from '../src/components/ui';
 import { AM, amenCode, Cat, ListingType, Property, stockPhoto } from '../src/data';
 import { today } from '../src/match';
@@ -63,14 +63,29 @@ export default function AddListing() {
   }
 
   const pick = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, quality: 0.7, selectionLimit: 8 });
-    if (!res.canceled) set({ photos: [...f.photos, ...res.assets.map(a => ({ uri: a.uri, name: a.fileName, type: a.mimeType }))].slice(0, 8) });
+    try {
+      // On phones the photo also comes back as text (base64), which is how it is sent to the server.
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'], allowsMultipleSelection: true, quality: 0.6, selectionLimit: 8, base64: Platform.OS !== 'web',
+      });
+      if (!res.canceled) set({ photos: [...f.photos, ...res.assets.map(a => ({ uri: a.uri, name: a.fileName, type: a.mimeType, base64: a.base64 }))].slice(0, 8) });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      reportError('pick photos', msg, token);
+      notify('Could not open your photos', msg);
+    }
+  };
+
+  /** Shows a problem and also writes it to the server log, so it can be traced on phones. */
+  const warn = (title: string, msg: string) => {
+    reportError(editId ? 'edit listing' : 'add listing', `${title}: ${msg}`, token);
+    notify(title, msg);
   };
 
   const submit = async () => {
-    if (f.name.trim().length < 3) return notify('Missing title', 'Enter the property or project name.');
-    if (!f.city.trim() || !f.area.trim()) return notify('Missing location', 'Enter the city and the area or locality.');
-    if (!+f.sqft || !+f.price) return notify('Missing price or size', 'Enter the size in ft² and the price in lakh.');
+    if (f.name.trim().length < 3) return warn('Missing title', 'Enter the property or project name.');
+    if (!f.city.trim()) return warn('Missing city', 'Enter the city.');
+    if (!+f.sqft || !+f.price) return warn('Missing price or size', 'Enter the size in ft² and the price in lakh.');
     if (demo) {
       const type = f.type, sqft = +f.sqft, price = Math.round(+f.price * 1e5);
       addLocalListing({
@@ -100,7 +115,7 @@ export default function AddListing() {
         notify(editId ? 'Changes sent for review' : 'Listing submitted', 'Thank you. Our team will check the details and publish it, usually within one working day.', back);
       }
     } catch (e) {
-      notify(editId ? 'Could not save' : 'Could not submit', e instanceof ApiError && e.noServer
+      warn(editId ? 'Could not save' : 'Could not submit', e instanceof ApiError && e.noServer
         ? 'Listing from the app is not switched on yet. Please call us to list your property.'
         : e instanceof Error ? e.message : 'Please try again.');
     } finally {
