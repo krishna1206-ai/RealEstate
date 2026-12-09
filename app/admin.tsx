@@ -300,6 +300,15 @@ export default function Admin() {
           </View>
         </View>
 
+        {state.session?.weak && (
+          <Pressable onPress={() => router.push('/profile')} accessibilityRole="link" style={st.weak}>
+            <Text style={st.weakText}>
+              <Text style={{ fontFamily: F.b }}>Change your password. </Text>
+              Your password is easy to guess, and this account can change every listing and lead. Tap here to set a new one.
+            </Text>
+          </Pressable>
+        )}
+
         {demo ? (
           <View style={st.demo}>
             <Ionicons name="information-circle" size={20} color={C.amber} />
@@ -459,6 +468,8 @@ function Toggle({ on, label, onPress, disabled }: { on: boolean; label: string; 
 }
 
 const st = StyleSheet.create({
+  weak: { marginTop: 14, padding: 14, borderRadius: 6, borderWidth: 1, borderColor: C.amber, backgroundColor: '#fff7e6' },
+  weakText: { fontSize: 14, fontFamily: F.r, color: C.ink, lineHeight: 21 },
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
   h1: { fontSize: 26, fontFamily: F.b, color: C.ink },
   h2: { fontSize: 18, fontFamily: F.b, color: C.ink, marginTop: 22, marginBottom: 10 },

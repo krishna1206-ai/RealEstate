@@ -19,9 +19,9 @@ export default function Register() {
     if (f.username.trim().length < 3) return setErr('Username needs at least 3 characters.');
     if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) return setErr('Enter a valid email address.');
     if (f.mobile.replace(/\D/g, '').length < 10) return setErr('Enter a 10-digit mobile number.');
-    if (f.password.length < 6) return setErr('Password needs at least 6 characters.');
+    if (f.password.length < 8) return setErr('Password needs at least 8 characters.');
     if (f.password !== f.retype) return setErr('The two passwords do not match.');
-    if (!f.terms) return setErr('Please accept the terms and conditions.');
+    if (!f.terms) return setErr('Please accept the terms of use and privacy policy.');
     setBusy(true);
     const e = await register({ username: f.username, email: f.email, mobile: f.mobile, role: f.role, password: f.password });
     setBusy(false);
@@ -40,19 +40,23 @@ export default function Register() {
         <Field label="Retype password" value={f.retype} onChangeText={t => set({ retype: t })} secureTextEntry autoComplete="new-password" />
         <Select<Role> label="User type" value={f.role} onChange={v => set({ role: v })}
           options={[{ v: 'Buyer', label: 'Buyer' }, { v: 'Owner', label: 'Property owner' }, { v: 'Agent', label: 'Agent' }, { v: 'Builder', label: 'Builder / developer' }]} />
-        <Check label="I agree with the terms and conditions" on={f.terms} onPress={() => set({ terms: !f.terms })} />
+        <Check label="I agree with the terms of use and privacy policy" on={f.terms} onPress={() => set({ terms: !f.terms })} />
+        <Text style={st.legal}>
+          Read the <Text style={st.link} onPress={() => router.push('/terms')}>terms of use</Text> and the <Text style={st.link} onPress={() => router.push('/privacy-policy')}>privacy policy</Text>.
+        </Text>
         {err ? <Text style={st.err}>{err}</Text> : null}
         <Btn title={busy ? 'Creating account…' : 'Register'} onPress={submit} disabled={busy} style={{ marginTop: 18 }} />
         <Pressable onPress={() => router.replace({ pathname: '/login', params: next ? { next } : {} })} style={{ marginTop: 14 }}>
           <Text style={st.link}>Already registered? Log in</Text>
         </Pressable>
-        <Note>Your account is created on indiaresidential.com, so you can sign in there too.</Note>
+        <Note>Your account is kept on India Residential's server, so you can sign in to the app on any phone.</Note>
       </Wrap>
     </Page>
   );
 }
 
 const st = StyleSheet.create({
+  legal: { fontSize: 13, fontFamily: F.r, color: C.text, marginTop: 6 },
   h1: { fontSize: 24, fontFamily: F.b, color: C.ink },
   err: { color: C.red, fontFamily: F.m, fontSize: 14, marginTop: 10 },
   link: { color: C.red, fontFamily: F.m, fontSize: 14 },

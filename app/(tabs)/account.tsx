@@ -55,6 +55,7 @@ export default function Account() {
         <Text style={st.group}>Properties</Text>
         <View style={st.box}>
           <Item icon="add-circle-outline" title="Add Listing" sub={user ? 'Our team reviews it before it goes live' : 'Sign in to list a property'} onPress={go('/property-submit-front')} />
+          {user && <Item icon="person-outline" title="My profile" sub={state.session?.weak ? 'Change your password: it is easy to guess' : 'Edit your details, change password'} onPress={go('/profile')} />}
           {user && <Item icon="home-outline" title="My listings" sub="See their status, edit or delete them" onPress={go('/my-listings')} />}
           <Item icon="options-outline" title="Post requirement" onPress={go('/post-requirement')} />
           <Item icon="git-compare-outline" title="Compare listings" sub={`${state.compare.length} selected`} onPress={go('/compare')} />
@@ -66,6 +67,8 @@ export default function Account() {
           <Item icon="information-circle-outline" title="About us" onPress={go('/about-us')} />
           <Item icon="newspaper-outline" title="Blog" sub="Guides for home buyers" onPress={go('/blog')} />
           <Item icon="mail-outline" title="Contact us" onPress={go('/contact-us')} />
+          <Item icon="shield-checkmark-outline" title="Privacy policy" onPress={go('/privacy-policy')} />
+          <Item icon="document-text-outline" title="Terms of use" onPress={go('/terms')} />
           {LINKS.map(l => <Item key={l.url} icon="open-outline" title={l.label} sub={l.url.replace('https://', '')} onPress={() => openUrl(l.url)} />)}
         </View>
 

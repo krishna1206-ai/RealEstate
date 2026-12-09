@@ -71,7 +71,8 @@ export interface Enquiry {
 }
 
 export interface User { id: number; username: string; name: string; email: string; mobile: string; role: Role; staff: boolean; admin?: boolean }
-export interface Session { token: string; user: User }
+/** weak: signed in with a password anyone could guess; the app asks to change it. */
+export interface Session { token: string; user: User; weak?: boolean }
 
 export const CATS: { slug: string; type: Cat | null; label: string; photo: number }[] = [
   { slug: 'residential', type: null, label: 'Residential', photo: 10 },

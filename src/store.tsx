@@ -45,8 +45,8 @@ interface Store {
   addLocalListing: (p: Property, review: LocalListing['review']) => void;
   reviewLocal: (id: number, review: LocalListing['review']) => void;
   setLocalStatus: (leadId: string, status: string) => void;
-  /** Replace the signed-in user's details, e.g. after editing the profile. */
-  setUser: (u: User) => void;
+  /** Replace the signed-in user's details, e.g. after editing the profile; weak: false once the password is changed. */
+  setUser: (u: User, extra?: { weak?: boolean }) => void;
 }
 
 /**
@@ -141,7 +141,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!ready || !token || token === DEMO.token) return;
     apiMe(token)
-      .then(u => setState(s => (s.session?.token === token ? { ...s, session: { token, user: u } } : s)))
+      .then(u => setState(s => (s.session?.token === token ? { ...s, session: { ...s.session, user: u } } : s)))
       .catch(e => { if (e instanceof ApiError && e.status === 401) setState(s => ({ ...s, session: null })); });
   }, [ready, token]);
 
@@ -286,7 +286,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setState(s => ({ ...s, leadStatus: { ...s.leadStatus, [leadId]: status } }));
   }, []);
 
-  const setUser = useCallback((u: User) => setState(s => (s.session ? { ...s, session: { ...s.session, user: u } } : s)), []);
+  const setUser = useCallback((u: User, extra?: { weak?: boolean }) =>
+    setState(s => (s.session ? { ...s, session: { ...s.session, ...extra, user: u } } : s)), []);
 
   const value = useMemo<Store>(() => ({
     ready, state, props, loading, loadError, mode, refresh: () => refresh(remote.length > 0), byId, loadDetail, cities, areasIn,
