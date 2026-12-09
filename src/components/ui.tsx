@@ -66,7 +66,8 @@ export function Label({ children, unit }: { children: React.ReactNode; unit?: st
 
 export function Field({ label, unit, style, ...rest }: TextInputProps & { label: string; unit?: string }) {
   return (
-    <View style={[{ flex: 1, minWidth: 140 }, style as ViewStyle]}>
+    // A multi-line box keeps its own height: with flex: 1 in a column it was squeezed and spilled over the next field.
+    <View style={[{ flex: 1, minWidth: 140 }, rest.multiline && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' }, style as ViewStyle]}>
       <Label unit={unit}>{label}</Label>
       <TextInput placeholderTextColor={C.mute} style={[s.input, rest.multiline && { minHeight: 96, textAlignVertical: 'top' }]} {...rest} />
     </View>

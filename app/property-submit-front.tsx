@@ -16,6 +16,8 @@ const blank = {
   city: 'Chennai', area: '', zip: '', address: '', bhk: '2', baths: '2', sqft: '', price: '', amen: [] as string[], photos: [] as Photo[],
 };
 const digits = (t: string) => t.replace(/\D/g, '');
+/** The form is filled in one step at a time. */
+const STEPS = ['Description', 'Location', 'Price and size', 'Media'];
 
 /** The form filled in from a saved listing, for editing. */
 const formOf = (p: Property): typeof blank => ({
@@ -35,7 +37,9 @@ export default function AddListing() {
   const [loadingEdit, setLoadingEdit] = useState(!!editId);
   const [editErr, setEditErr] = useState('');
   const [review, setReview] = useState('');
-  const set = (p: Partial<typeof blank>) => setF(x => ({ ...x, ...p }));
+  const [page, setPage] = useState(0);
+  const [stepErr, setStepErr] = useState('');
+  const set = (p: Partial<typeof blank>) => { setF(x => ({ ...x, ...p })); setStepErr(''); };
 
   // Editing: load the saved listing into the form.
   useEffect(() => {
@@ -86,10 +90,22 @@ export default function AddListing() {
     notify(title, msg);
   };
 
+  /** What is missing on a step, or '' when it is complete. */
+  const missing = (i: number) =>
+    i === 0 ? (f.name.trim().length < 3 ? 'Enter the property or project name.' : '')
+      : i === 1 ? (!f.city.trim() ? 'Enter the city.' : '')
+      : i === 2 ? (!+f.sqft ? 'Enter the size in ft².' : !+f.price ? 'Enter the price in lakh.' : '')
+      : '';
+  const goTo = (i: number) => { setStepErr(''); setPage(i); };
+  const next = () => {
+    const m = missing(page);
+    if (m) { setStepErr(m); return; }
+    goTo(page + 1);
+  };
+
   const submit = async () => {
-    if (f.name.trim().length < 3) return warn('Missing title', 'Enter the property or project name.');
-    if (!f.city.trim()) return warn('Missing city', 'Enter the city.');
-    if (!+f.sqft || !+f.price) return warn('Missing price or size', 'Enter the size in ft² and the price in lakh.');
+    const bad = STEPS.findIndex((_, i) => missing(i));
+    if (bad >= 0) { setPage(bad); setStepErr(missing(bad)); return; }
     if (!user || !token) { setNeedSignIn(true); return; }
     if (demo) {
       const type = f.type, sqft = +f.sqft, price = Math.round(+f.price * 1e5);
@@ -100,7 +116,7 @@ export default function AddListing() {
         img: f.photos[0]?.uri || stockPhoto(type), imgAlt: stockPhoto(type), photos: f.photos.map(p => p.uri),
         desc: f.desc.trim() || undefined, address: f.address.trim() || undefined, added: today(), link: '',
       }, 'live');
-      setF(blank);
+      setF(blank); setPage(0);
       notify('Listing added', 'Demo mode: it shows in the app on this device only. With the server connected, listings are saved for everyone.', () => router.push('/admin'));
       return;
     }
@@ -111,7 +127,7 @@ export default function AddListing() {
         city: f.city.trim(), area: f.area.trim(), pin: f.zip.trim(), address: f.address.trim(), price: Math.round(+f.price * 1e5), sqft: +f.sqft,
         bhk: f.type === 'Plot' ? 0 : +f.bhk || 0, baths: f.type === 'Plot' ? 0 : +f.baths || 0, amenities: f.amen.map(k => AM[k].label),
       }, f.photos, token, editId, setStep);
-      setF(blank);
+      setF(blank); setPage(0);
       refresh();
       const back = () => router.replace(user.staff ? '/admin' : '/my-listings');
       if (p.review === 'published') {
@@ -130,7 +146,7 @@ export default function AddListing() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
-      <Page>
+      <Page key={page}>
         <Wrap style={{ paddingTop: 24, paddingBottom: 40, maxWidth: 760 }}>
           <Text style={st.h1}>{editId ? 'Edit listing' : 'Add Listing'}</Text>
           <Text style={st.sub}>
@@ -143,7 +159,27 @@ export default function AddListing() {
           {loadingEdit ? <ActivityIndicator color={C.red} style={{ marginTop: 20 }} /> : null}
           {editErr ? <Empty>{editErr}</Empty> : null}
 
-          <Panel style={{ marginTop: 16 }}>
+          {/* Steps: done ones show a tick and can be opened again. */}
+          <View style={st.steps}>
+            {STEPS.map((s, i) => {
+              const done = i < page, here = i === page;
+              const open = i < page || STEPS.slice(0, i).every((_, k) => !missing(k));
+              return (
+                <Pressable key={s} onPress={() => open && goTo(i)} disabled={!open || here} style={st.stepItem}
+                  accessibilityRole="tab" accessibilityState={{ selected: here }} accessibilityLabel={`Step ${i + 1}: ${s}`}>
+                  <View style={[st.dot, done && st.dotDone, here && st.dotHere]}>
+                    {done ? <Ionicons name="checkmark" size={16} color={C.white} />
+                      : <Text style={[st.dotTxt, here && { color: C.white }]}>{i + 1}</Text>}
+                  </View>
+                  <Text style={[st.stepTxt, (here || done) && { color: C.ink, fontFamily: F.m }]} numberOfLines={2}>{s}</Text>
+                  {i < STEPS.length - 1 ? <View style={[st.bar, done && { backgroundColor: C.ok }]} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={st.stepOf}>Step {page + 1} of {STEPS.length}</Text>
+
+          {page === 0 && <Panel style={{ marginTop: 10 }}>
             <Text style={st.h2}>Description</Text>
             <Field label="Property title" value={f.name} onChangeText={t => set({ name: t })} placeholder="e.g. 2 BHK apartment in Porur" />
             <Field label="Builder / owner name" unit="optional" value={f.builder} onChangeText={t => set({ builder: t })} />
@@ -156,9 +192,9 @@ export default function AddListing() {
             </View>
             <Label>Listing type</Label>
             <Seg<ListingType> options={[{ v: 'New Booking', label: 'New booking' }, { v: 'Resale', label: 'Resale' }]} value={f.listing} onChange={v => set({ listing: v })} />
-          </Panel>
+          </Panel>}
 
-          <Panel style={{ marginTop: 16 }}>
+          {page === 1 && <Panel style={{ marginTop: 10 }}>
             <Text style={st.h2}>Location</Text>
             <View style={st.row}>
               <Field label="City" value={f.city} onChangeText={t => set({ city: t })} />
@@ -173,9 +209,10 @@ export default function AddListing() {
               <Field label="Street address" unit="optional" value={f.address} onChangeText={t => set({ address: t })} />
               <Field label="Pin code" unit="optional" keyboardType="number-pad" value={f.zip} onChangeText={t => set({ zip: digits(t).slice(0, 6) })} style={{ maxWidth: 160 }} />
             </View>
-          </Panel>
+          </Panel>}
 
-          <Panel style={{ marginTop: 16 }}>
+          {page === 2 && <>
+          <Panel style={{ marginTop: 10 }}>
             <Text style={st.h2}>Price and size</Text>
             <View style={[st.row, { alignItems: 'flex-end' }]}>
               {f.type !== 'Plot' && <Field label="BHK" keyboardType="number-pad" value={f.bhk} onChangeText={t => set({ bhk: digits(t).slice(0, 1) })} style={{ maxWidth: 90 }} />}
@@ -190,8 +227,10 @@ export default function AddListing() {
             <Text style={st.h2}>Amenities</Text>
             <Chips>{Object.entries(AM).map(([k, a]) => <Chip key={k} label={a.label} on={f.amen.includes(k)} onPress={() => set({ amen: f.amen.includes(k) ? f.amen.filter(x => x !== k) : [...f.amen, k] })} />)}</Chips>
           </Panel>
+          </>}
 
-          <Panel style={{ marginTop: 16 }}>
+          {page === 3 && <>
+          <Panel style={{ marginTop: 10 }}>
             <Text style={st.h2}>Photos</Text>
             <View style={st.photos}>
               {f.photos.map((ph, i) => (
@@ -212,7 +251,29 @@ export default function AddListing() {
             <Note>Up to 8 photos, JPEG or PNG, under 8 MB each. The first one is the cover.</Note>
           </Panel>
 
-          {needSignIn && !signedIn ? (
+          <Panel style={{ marginTop: 16 }}>
+            <Text style={st.h2}>Check your listing</Text>
+            {([
+              ['Description', `${f.name.trim()} · ${f.type === 'Plot' ? 'Land / plot' : f.type} · ${f.listing === 'Resale' ? 'Resale' : 'New booking'} · ${f.status === 'Ready' ? 'Ready to move' : `Possession ${f.status}`}`, 0],
+              ['Location', [f.area.trim(), f.city.trim(), f.zip].filter(Boolean).join(', '), 1],
+              ['Price and size', `${f.type !== 'Plot' && +f.bhk ? `${f.bhk} BHK · ` : ''}${f.sqft} ft² · ₹${f.price} lakh${f.amen.length ? ` · ${f.amen.length} amenit${f.amen.length === 1 ? 'y' : 'ies'}` : ''}`, 2],
+            ] as [string, string, number][]).map(([h, v, i]) => (
+              <View key={h} style={st.sum}>
+                <View style={{ flex: 1 }}>
+                  <Text style={st.sumH}>{h}</Text>
+                  <Text style={st.sumV}>{v}</Text>
+                </View>
+                <Pressable onPress={() => goTo(i)} accessibilityRole="button" accessibilityLabel={`Change ${h}`}>
+                  <Text style={st.change}>Change</Text>
+                </Pressable>
+              </View>
+            ))}
+          </Panel>
+          </>}
+
+          {stepErr ? <Text style={st.err}>{stepErr}</Text> : null}
+
+          {page === STEPS.length - 1 && needSignIn && !signedIn ? (
             <View style={st.signin}>
               <Text style={st.h2}>One last step: sign in to submit</Text>
               <Text style={[st.sub, { fontSize: 14 }]}>
@@ -225,7 +286,12 @@ export default function AddListing() {
               </View>
             </View>
           ) : null}
-          <Btn title={step || (editId ? 'Save changes' : signedIn ? 'Submit listing' : 'Continue to submit')} onPress={submit} disabled={!!step || loadingEdit || !!editErr} style={{ marginTop: 20 }} />
+          <View style={st.nav}>
+            {page > 0 ? <Btn kind="outline" title="Back" icon="arrow-back" onPress={() => goTo(page - 1)} disabled={!!step} style={{ flex: 1 }} /> : null}
+            {page < STEPS.length - 1
+              ? <Btn title={`Next: ${STEPS[page + 1]}`} onPress={next} disabled={loadingEdit || !!editErr} style={{ flex: 2 }} />
+              : <Btn title={step || (editId ? 'Save changes' : signedIn ? 'Submit listing' : 'Continue to submit')} onPress={submit} disabled={!!step || loadingEdit || !!editErr} style={{ flex: 2 }} />}
+          </View>
         </Wrap>
       </Page>
     </KeyboardAvoidingView>
@@ -237,6 +303,21 @@ const st = StyleSheet.create({
   h2: { fontSize: 17, fontFamily: F.b, color: C.ink },
   sub: { fontSize: 15, fontFamily: F.r, color: C.text, marginTop: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  steps: { flexDirection: 'row', marginTop: 20 },
+  stepItem: { flex: 1, alignItems: 'center' },
+  dot: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: C.line, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', zIndex: 1 },
+  dotHere: { borderColor: C.red, backgroundColor: C.red },
+  dotDone: { borderColor: C.ok, backgroundColor: C.ok },
+  dotTxt: { fontSize: 14, fontFamily: F.b, color: C.mute },
+  stepTxt: { fontSize: 12, fontFamily: F.r, color: C.mute, marginTop: 6, textAlign: 'center' },
+  bar: { position: 'absolute', top: 15, left: '50%', right: '-50%', height: 2, backgroundColor: C.line },
+  stepOf: { fontSize: 13, fontFamily: F.m, color: C.mute, marginTop: 14 },
+  nav: { flexDirection: 'row', gap: 10, marginTop: 20 },
+  err: { color: C.red, fontFamily: F.m, fontSize: 14, marginTop: 14 },
+  sum: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
+  sumH: { fontSize: 13, fontFamily: F.m, color: C.mute },
+  sumV: { fontSize: 15, fontFamily: F.r, color: C.ink, marginTop: 2 },
+  change: { fontSize: 14, fontFamily: F.m, color: C.red },
   signin: { marginTop: 20, padding: 16, borderRadius: 6, borderWidth: 1, borderColor: C.red, backgroundColor: '#fff5f6' },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
   photo: { width: 104, height: 78, borderRadius: 4 },
