@@ -1,6 +1,7 @@
 const express = require('express');
 const { query } = require('../db');
 const { requireUser, isStaff } = require('../auth');
+const { notifyStaff } = require('../notify');
 const { fail, text, longText, int, list, oneOf, listingOut, enquiryOut, rateLimit, TYPES, LISTING_TYPES, LEAD_STATUSES } = require('../util');
 
 const r = express.Router();
@@ -82,6 +83,13 @@ r.post('/', requireUser, rateLimit('listing', 30), async (req, res) => {
     [...Object.values(f), status, req.user.id],
   );
   res.status(201).json(listingOut(req, rows[0], true));
+  if (status === 'pending') {
+    notifyStaff({
+      kind: 'review', title: `New listing to review: ${rows[0].title}`,
+      body: [req.user.name || req.user.username, [rows[0].area, rows[0].city].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
+      link: '/admin',
+    });
+  }
 });
 
 async function ownedOrStaff(req) {
@@ -104,6 +112,12 @@ r.put('/:id', requireUser, async (req, res) => {
     [l.id, ...Object.values(f), status],
   );
   res.json(listingOut(req, rows[0], true));
+  if (status === 'pending') {
+    notifyStaff({
+      kind: 'review', title: `Listing changed, please review: ${rows[0].title}`,
+      body: req.user.name || req.user.username, link: '/admin',
+    });
+  }
 });
 
 r.delete('/:id', requireUser, async (req, res) => {

@@ -82,6 +82,19 @@ CREATE TABLE IF NOT EXISTS enquiries (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- In-app notifications (src/notify.js also creates this table on first use).
+CREATE TABLE IF NOT EXISTS notifications (
+  id         SERIAL PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL,
+  title      TEXT NOT NULL,
+  body       TEXT NOT NULL DEFAULT '',
+  link       TEXT NOT NULL DEFAULT '',
+  read_at    TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications (user_id, id DESC);
+
 -- Website sync bookkeeping (src/sync.js): last run, what came in, last error.
 CREATE TABLE IF NOT EXISTS sync_state (
   key        TEXT PRIMARY KEY,

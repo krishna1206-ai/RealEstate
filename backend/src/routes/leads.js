@@ -2,6 +2,7 @@
 const express = require('express');
 const { query } = require('../db');
 const { fail, text, longText, int, num, digits, list, oneOf, rateLimit } = require('../util');
+const { notifyUsers, notifyStaff } = require('../notify');
 
 const r = express.Router();
 
@@ -25,22 +26,42 @@ r.post('/requirements', rateLimit('lead', 40), async (req, res) => {
       (Array.isArray(b.matches) ? b.matches : []).map(x => int(x)).filter(Boolean).slice(0, 10)],
   );
   res.status(201).json({ id: rows[0].id, ok: true });
+  notifyStaff({
+    kind: 'requirement', title: `New requirement from ${c.name}`,
+    body: [city, text(b.bhk, 4) ? `${text(b.bhk, 4)} BHK` : '', num(b.max, 1e6) ? `up to ₹${num(b.max, 1e6)} L` : '', c.phone].filter(Boolean).join(' · '),
+    link: '/admin',
+  }, req.user?.id);
 });
 
 r.post('/enquiries', rateLimit('lead', 40), async (req, res) => {
   const b = req.body, c = contact(b);
-  let pid = int(b.pid) || null;
+  let pid = int(b.pid) || null, listing = null;
   if (pid) {
-    const ok = await query('SELECT 1 FROM listings WHERE id = $1', [pid]);
-    if (!ok.rowCount) pid = null; // a listing from the website that is not in this database
+    const found = await query('SELECT id, title, owner_id FROM listings WHERE id = $1', [pid]);
+    listing = found.rows[0] ?? null;
+    if (!listing) pid = null; // a listing from the website that is not in this database
   }
+  const kind = oneOf(b.kind, ['Enquiry', 'Site visit', 'Contact'], 'Enquiry');
+  const day = text(b.day, 30), time = text(b.time, 30), msg = longText(b.msg, 2000);
   const { rows } = await query(
     `INSERT INTO enquiries (user_id, kind, name, phone, email, listing_id, day, time, msg)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-    [req.user?.id ?? null, oneOf(b.kind, ['Enquiry', 'Site visit', 'Contact'], 'Enquiry'), c.name, c.phone, c.email, pid,
-      text(b.day, 30), text(b.time, 30), longText(b.msg, 2000)],
+    [req.user?.id ?? null, kind, c.name, c.phone, c.email, pid, day, time, msg],
   );
   res.status(201).json({ id: rows[0].id, ok: true });
+
+  // Tell the person who listed the property (not when they enquire about their own), and the team.
+  const what = kind === 'Site visit' ? 'Site visit request' : kind === 'Contact' ? 'New message' : 'New enquiry';
+  const detail = kind === 'Site visit' ? [day, time].filter(Boolean).join(', ') : msg.replace(/\s+/g, ' ').slice(0, 140);
+  const n = {
+    kind: kind === 'Site visit' ? 'visit' : 'enquiry',
+    title: listing ? `${what} for ${listing.title}` : `${what} from ${c.name}`,
+    body: [listing ? c.name : '', c.phone, detail].filter(Boolean).join(' · '),
+  };
+  if (listing?.owner_id && listing.owner_id !== req.user?.id) {
+    notifyUsers([listing.owner_id], { ...n, link: '/my-listings' });
+  }
+  notifyStaff({ ...n, link: '/admin' }, listing?.owner_id ?? req.user?.id);
 });
 
 module.exports = r;

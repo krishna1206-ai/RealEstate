@@ -258,7 +258,15 @@ export const apiMyLeads = (token: string) => api<OwnerLead[]>('/listings/mine/le
 export const apiMyLeadStatus = (token: string, id: string, status: string) =>
   api<{ id: number; status: string }>(`/listings/mine/leads/${id}`, 'PATCH', { status }, token);
 
-export const apiMyListings = (token: string) => api<Property[]>('/listings/mine', 'GET', undefined, token).then(xs => xs.map(fromApi));
+/** A notification for the signed-in person: an enquiry on their listing, a listing approved, a new lead... */
+export interface Notice { id: number; kind: string; title: string; body: string; link: string; read: boolean; at: string }
+export const apiNotices = (token: string, after = 0) =>
+  api<{ unread: number; items: Notice[] }>(`/notifications${after ? `?after=${after}` : ''}`, 'GET', undefined, token);
+/** Marks these read, or all of them when ids is left out. */
+export const apiReadNotices = (token: string, ids?: number[]) => api<{ ok: true }>('/notifications/read', 'POST', ids ? { ids } : {}, token);
+export const apiClearNotices = (token: string) => api<{ ok: true }>('/notifications', 'DELETE', undefined, token);
+
+export const apiMyListings =(token: string) => api<Property[]>('/listings/mine', 'GET', undefined, token).then(xs => xs.map(fromApi));
 export const apiDeleteListing = (token: string, id: number) => api<{ id: number }>(`/listings/${id}`, 'DELETE', undefined, token);
 
 /* ---------------------------------------------------------------- forms, accounts */

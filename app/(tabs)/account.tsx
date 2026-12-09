@@ -6,6 +6,7 @@ import MyProperties from '../../src/components/MyProperties';
 import { Btn, IconName, Page, Wrap } from '../../src/components/ui';
 import { callUs, emailUs, openUrl, whatsappUs } from '../../src/contact';
 import { COMPANY, LINKS } from '../../src/data';
+import { useNotices } from '../../src/notices';
 import { useStore } from '../../src/store';
 import { C, F } from '../../src/theme';
 
@@ -25,6 +26,7 @@ function Item({ icon, title, sub, onPress }: { icon: IconName; title: string; su
 export default function Account() {
   const router = useRouter();
   const { user, logout, state } = useStore();
+  const { unread } = useNotices();
   const go = (h: Href) => () => router.push(h);
   const isStaff = !!user?.staff;
 
@@ -55,6 +57,10 @@ export default function Account() {
 
         {user ? (
           <>
+            <View style={[st.box, { marginTop: 16 }]}>
+              <Item icon={unread ? 'notifications' : 'notifications-outline'} title={unread ? `Notifications (${unread} new)` : 'Notifications'}
+                sub="Enquiries and site visits for your listings, and when they go live" onPress={go('/notifications')} />
+            </View>
             <Text style={st.group}>My properties</Text>
             <MyProperties />
           </>

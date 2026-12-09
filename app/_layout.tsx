@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { NoticeProvider } from '../src/notices';
 import { StoreProvider } from '../src/store';
 import { C, F } from '../src/theme';
 
@@ -25,6 +26,7 @@ import { C, F } from '../src/theme';
 //   /my-listings              Listings you added: status, edit, delete
 //   /profile                  Edit your details, change password
 //   /privacy-policy, /terms   Legal pages
+//   /notifications            Enquiries on your listings, listing approved, new leads (staff)
 // Deep links: indiaresidential://properties/4, indiaresidential://listings/villas ...
 export default function RootLayout() {
   const [loaded] = useFonts({ Roboto_400Regular, Roboto_500Medium, Roboto_700Bold });
@@ -34,6 +36,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <StoreProvider>
+        <NoticeProvider>
         <StatusBar style="dark" />
         <Stack
           screenOptions={{
@@ -61,7 +64,9 @@ export default function RootLayout() {
           <Stack.Screen name="profile" options={{ title: 'My profile' }} />
           <Stack.Screen name="privacy-policy" options={{ title: 'Privacy policy' }} />
           <Stack.Screen name="terms" options={{ title: 'Terms of use' }} />
+          <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         </Stack>
+        </NoticeProvider>
       </StoreProvider>
     </SafeAreaProvider>
   );

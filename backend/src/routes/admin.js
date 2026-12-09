@@ -2,6 +2,7 @@
 const express = require('express');
 const { query } = require('../db');
 const { requireStaff, requireAdmin } = require('../auth');
+const { notifyUsers } = require('../notify');
 const { fail, text, int, oneOf, listingOut, requirementOut, enquiryOut, userOut, LEAD_STATUSES, ROLES } = require('../util');
 
 const r = express.Router();
@@ -73,9 +74,19 @@ r.patch('/listings/:id', async (req, res) => {
   if (b.featured !== undefined) { args.push(!!b.featured); sets.push(`featured = $${args.length}`); }
   if (b.tag !== undefined) { args.push(text(b.tag, 30)); sets.push(`tag = $${args.length}`); }
   if (!sets.length) fail(400, 'Nothing to change.');
+  const before = await query('SELECT status FROM listings WHERE id = $1', [args[0]]);
   const { rows } = await query(`UPDATE listings SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1 RETURNING *`, args);
   if (!rows[0]) fail(404, 'Listing not found.');
   res.json(listingOut(req, rows[0], true));
+  // Tell the owner when their listing goes live or is not approved (not when staff change their own).
+  const l = rows[0];
+  if (l.owner_id && l.owner_id !== req.user.id && before.rows[0]?.status !== l.status) {
+    if (l.status === 'published') {
+      notifyUsers([l.owner_id], { kind: 'approved', title: `Your listing is live: ${l.title}`, body: 'Buyers can see it in the app now.', link: `/properties/${l.id}` });
+    } else if (l.status === 'rejected') {
+      notifyUsers([l.owner_id], { kind: 'rejected', title: `Your listing was not approved: ${l.title}`, body: 'Please check the details, edit it and send it again, or call us.', link: '/my-listings' });
+    }
+  }
 });
 
 /* ------------------------------------------------------------ website sync */

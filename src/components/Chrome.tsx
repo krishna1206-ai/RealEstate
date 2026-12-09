@@ -5,6 +5,7 @@ import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COMPANY } from '../data';
 import { callUs } from '../contact';
+import { useNotices } from '../notices';
 import { useStore } from '../store';
 import { C, F, MAXW } from '../theme';
 
@@ -30,6 +31,7 @@ export function TopBar() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { user } = useStore();
+  const { unread } = useNotices();
   const wide = width >= 900;
   const narrow = width < 480;
   const go = (h: Href) => () => router.push(h);
@@ -76,6 +78,12 @@ export function TopBar() {
               {narrow ? <Ionicons name="briefcase-outline" size={18} color={C.red} /> : <Text style={st.addTxt}>Admin</Text>}
             </Pressable>
           )}
+          {user && (
+            <Pressable onPress={go('/notifications')} hitSlop={8} accessibilityLabel={unread ? `Notifications, ${unread} new` : 'Notifications'}>
+              <Ionicons name={unread ? 'notifications' : 'notifications-outline'} size={24} color={unread ? C.red : C.ink} />
+              {unread ? <View style={st.badge}><Text style={st.badgeTxt}>{unread > 99 ? '99+' : unread}</Text></View> : null}
+            </Pressable>
+          )}
           <Pressable onPress={go(user ? '/account' : '/login')} hitSlop={8} accessibilityLabel={user ? 'My account' : 'Log in'}>
             <Ionicons name={user ? 'person-circle' : 'person-circle-outline'} size={28} color={user ? C.red : C.ink} />
           </Pressable>
@@ -102,4 +110,6 @@ const st = StyleSheet.create({
   phoneTxt: { fontSize: 14, fontFamily: F.m, color: C.ink },
   add: { borderWidth: 1, borderColor: C.red, borderRadius: 4, paddingHorizontal: 12, paddingVertical: 8 },
   addTxt: { color: C.red, fontFamily: F.m, fontSize: 14 },
+  badge: { position: 'absolute', top: -6, right: -8, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: C.red, borderWidth: 2, borderColor: C.bg, alignItems: 'center', justifyContent: 'center' },
+  badgeTxt: { color: C.white, fontSize: 10, fontFamily: F.b, lineHeight: 12 },
 });

@@ -31,6 +31,7 @@ api.use('/auth', require('./routes/auth'));
 api.use('/listings', require('./routes/listings'));
 api.use('/media', require('./routes/media'));
 api.use('/', require('./routes/leads'));
+api.use('/notifications', require('./routes/notifications'));
 // The app reports errors it shows to people, so problems on phones can be traced here.
 api.post('/client-log', (req, res) => {
   console.log(`APP ${req.user ? req.user.username : 'guest'} ${req.ip}: ${String(req.body?.where ?? '').slice(0, 60)}: ${String(req.body?.message ?? '').slice(0, 400)}`);
