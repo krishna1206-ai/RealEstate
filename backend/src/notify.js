@@ -3,6 +3,7 @@
  * The app shows them under the bell and checks for new ones every minute while it is open.
  */
 const { query } = require('./db');
+const { sendMail } = require('./mail');
 
 const TABLE = `
 CREATE TABLE IF NOT EXISTS notifications (
@@ -34,6 +35,21 @@ async function notifyUsers(ids, { kind, title, body = '', link = '' }) {
     );
   } catch (e) {
     console.error('Could not save notification:', e.message);
+    return;
+  }
+  // The same alert by email, so it is seen even when the app is closed.
+  try {
+    const { rows } = await query('SELECT email, name, username FROM users WHERE id = ANY($1::int[])', [to]);
+    for (const u of rows) {
+      sendMail({
+        to: u.email,
+        subject: title,
+        text: `Hello ${u.name || u.username},\n\n${title}\n${body ? `${body.split(' · ').join('\n')}\n` : ''}\n`
+          + 'Open the India Residential app and tap the bell to see it.\n\nIndia Residential',
+      });
+    }
+  } catch (e) {
+    console.error('Could not email notification:', e.message);
   }
 }
 

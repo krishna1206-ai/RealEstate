@@ -275,12 +275,17 @@ export const sendLead = (path: 'requirements' | 'enquiries', body: Record<string
   api<{ id: number; ok: boolean }>(`/${path}`, 'POST', body, token);
 
 export const apiLogin = (login: string, password: string) => api<Session>('/auth/login', 'POST', { login, password });
+/** Forgot password: emails a 6-digit code, then the code and a new password sign you in. */
+export const apiForgot = (login: string) => api<{ ok: true; minutes: number }>('/auth/forgot', 'POST', { login });
+export const apiReset = (login: string, code: string, password: string) => api<Session>('/auth/reset', 'POST', { login, code, password });
 export const apiRegister = (u: { username: string; email: string; mobile: string; role: Role; password: string; name?: string }) =>
   api<Session>('/auth/register', 'POST', u);
 export const apiLogout = (token: string) => api('/auth/logout', 'POST', {}, token).catch(() => null);
 export const apiMe = (token: string) => api<User>('/auth/me', 'GET', undefined, token);
 export const apiUpdateMe = (token: string, u: { name?: string; email?: string; mobile?: string; password?: string; newPassword?: string }) =>
   api<User>('/auth/me', 'PUT', u, token);
+/** Deletes your account, your listings and the leads tied to them. Needs your password. */
+export const apiDeleteMe = (token: string, password: string) => api<{ ok: true }>('/auth/me', 'DELETE', { password }, token);
 
 /* ---------------------------------------------------------------- admin side (staff accounts) */
 
@@ -299,7 +304,7 @@ export const apiDeleteLead = (token: string, kind: 'requirements' | 'enquiries',
   api<{ id: number }>(`/admin/${kind}/${id}`, 'DELETE', undefined, token);
 
 /** One page of listings in any status, newest first (waiting for review on top), with the total that match. */
-export const apiAdminListings = (token: string, opts: { status?: Review | ''; q?: string; offset?: number; limit?: number } = {}) => {
+export const apiAdminListings = (token: string, opts: { status?: Review | '' | 'missing'; q?: string; offset?: number; limit?: number } = {}) => {
   const qs = new URLSearchParams();
   if (opts.status) qs.set('status', opts.status);
   if (opts.q) qs.set('q', opts.q);

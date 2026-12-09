@@ -56,8 +56,11 @@ for (const t of ['requirements', 'enquiries']) {
 // Every listing in any status, with who added it. ?status=pending|published|rejected and ?q= to search.
 r.get('/listings', async (req, res) => {
   const where = [], args = [];
-  const status = oneOf(req.query.status, ['pending', 'published', 'rejected'], null);
-  if (status) { args.push(status); where.push(`l.status = $${args.length}`); }
+  const status = oneOf(req.query.status, ['pending', 'published', 'rejected', 'missing'], null);
+  if (status === 'missing') {
+    // Live listings buyers would skip: no price, no size or no photo.
+    where.push(`l.status = 'published' AND ((l.price = 0 AND l.rate = 0) OR l.sqft = 0 OR cardinality(l.images) = 0)`);
+  } else if (status) { args.push(status); where.push(`l.status = $${args.length}`); }
   const q = text(req.query.q, 80);
   if (q) { args.push(`%${q}%`); where.push(`(l.title ILIKE $${args.length} OR l.city ILIKE $${args.length} OR l.area ILIKE $${args.length} OR l.id::text = $${args.length + 1})`); args.push(q); }
   const limit = Math.min(int(req.query.limit) || 60, 500);

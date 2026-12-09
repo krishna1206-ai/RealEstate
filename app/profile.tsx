@@ -2,7 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
-import { apiUpdateMe } from '../src/api';
+import { apiDeleteMe, apiUpdateMe } from '../src/api';
+import { ask, notify } from '../src/notify';
 import { Btn, Empty, Field, Note, Page, Panel, Wrap } from '../src/components/ui';
 import { useStore } from '../src/store';
 import { C, F } from '../src/theme';
@@ -12,7 +13,7 @@ type Msg = { ok: boolean; text: string } | null;
 /** Edit your name, email and mobile, and change your password. */
 export default function Profile() {
   const router = useRouter();
-  const { user, token, demo, state, setUser } = useStore();
+  const { user, token, demo, state, setUser, logout, refresh } = useStore();
   const weak = !!state.session?.weak;
 
   const [name, setName] = useState(user?.name ?? '');
@@ -26,6 +27,10 @@ export default function Profile() {
   const [again, setAgain] = useState('');
   const [changing, setChanging] = useState(false);
   const [pw, setPw] = useState<Msg>(null);
+
+  const [delPw, setDelPw] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [del, setDel] = useState<Msg>(null);
 
   // Pick up details refreshed from the server after the page opened.
   useEffect(() => {
@@ -92,6 +97,25 @@ export default function Profile() {
     }
   };
 
+  const remove = () => {
+    setDel(null);
+    if (!delPw) return setDel({ ok: false, text: 'Enter your password to confirm.' });
+    ask('Delete your account?', 'Your account, your listings and their enquiries are deleted for good. This cannot be undone.', 'Delete', async () => {
+      setDeleting(true);
+      try {
+        await apiDeleteMe(token, delPw);
+        logout();
+        refresh();
+        router.replace('/');
+        notify('Account deleted', 'Your account and your listings have been deleted.');
+      } catch (e) {
+        setDel({ ok: false, text: e instanceof Error ? e.message : 'Could not delete the account. Please try again.' });
+      } finally {
+        setDeleting(false);
+      }
+    });
+  };
+
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
       <Page>
@@ -125,6 +149,17 @@ export default function Profile() {
             {pw ? <Result msg={pw} /> : null}
             <Btn title={changing ? 'Changing…' : 'Change password'} onPress={change} disabled={changing} style={{ alignSelf: 'flex-start', marginTop: 14 }} />
           </Panel>
+
+          <Panel style={{ marginTop: 16, borderColor: '#f5c2ca' }}>
+            <Text style={st.h2}>Delete my account</Text>
+            <Text style={[st.sub, { marginTop: 6, lineHeight: 20 }]}>
+              This permanently deletes your account, the listings you added with their photos, the enquiries and site visits buyers sent
+              for them, the requirements and enquiries you sent, and your notifications. It cannot be undone.
+            </Text>
+            <Field label="Your password" value={delPw} onChangeText={t => { setDelPw(t); setDel(null); }} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="current-password" />
+            {del ? <Result msg={del} /> : null}
+            <Btn kind="outline" icon="trash-outline" title={deleting ? 'Deleting…' : 'Delete my account'} onPress={remove} disabled={deleting} style={{ alignSelf: 'flex-start', marginTop: 14 }} />
+          </Panel>
         </Wrap>
       </Page>
     </KeyboardAvoidingView>
@@ -147,5 +182,4 @@ const st = StyleSheet.create({
   warn: { flexDirection: 'row', gap: 10, marginTop: 16, padding: 12, borderRadius: 6, borderWidth: 1, borderColor: '#f0d49a', backgroundColor: '#fff8e6' },
   warnTxt: { flex: 1, fontSize: 14, fontFamily: F.r, color: C.ink, lineHeight: 20 },
   result: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, padding: 10, borderRadius: 6, borderWidth: 1 },
-  resultTxt: { flex: 1, fontSize: 14, fontFamily: F.m, color: C.ink },
-});
+  resultTxt: { flex: 1, fontSize: 14, fontFamily: F.m, color: C.ink },});

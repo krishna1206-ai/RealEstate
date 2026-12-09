@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, apiLogin, apiLogout, apiMe, apiRegister, fetchDetail, fetchListings, Mode, sendLead } from './api';
-import { AM, EMPTY, Enquiry, LocalListing, Outbox, Property, Requirement, Role, START_REQ, State, User } from './data';
+import { AM, EMPTY, Enquiry, LocalListing, Outbox, Property, Requirement, Role, START_REQ, Session, State, User } from './data';
 import { today } from './match';
 
 const KEY = 'ir.state.v3';
@@ -40,6 +40,8 @@ interface Store {
   register: (u: { username: string; email: string; mobile: string; role: Role; password: string }) => Promise<string | null>;
   login: (id: string, password: string) => Promise<{ error?: string; user?: User }>;
   logout: () => void;
+  /** Signs in with a session the server already gave (after a password reset). */
+  signIn: (s: Session) => void;
   /** Signed in with the demo admin account: this build has no API, so admin data lives on this device. */
   demo: boolean;
   addLocalListing: (p: Property, review: LocalListing['review']) => void;
@@ -269,6 +271,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const signIn = useCallback((session: Session) => setState(s => ({ ...s, session })), []);
+
   const logout = useCallback(() => {
     const t = stateRef.current.session?.token;
     if (t && t !== DEMO.token) apiLogout(t);
@@ -291,10 +295,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<Store>(() => ({
     ready, state, props, loading, loadError, mode, refresh: () => refresh(remote.length > 0), byId, loadDetail, cities, areasIn,
-    draft, setDraft, patchDraft, saveReq, delReq, addEnq, toggleFav, toggleCompare, clearCompare, user, token, register, login, logout,
+    draft, setDraft, patchDraft, saveReq, delReq, addEnq, toggleFav, toggleCompare, clearCompare, user, token, register, login, logout, signIn,
     demo, addLocalListing, reviewLocal, setLocalStatus, setUser,
   }), [ready, state, props, remote, loading, loadError, mode, refresh, byId, loadDetail, cities, areasIn, draft, setDraft, patchDraft, saveReq, delReq, addEnq,
-    toggleFav, toggleCompare, clearCompare, user, token, register, login, logout, demo, addLocalListing, reviewLocal, setLocalStatus, setUser]);
+    toggleFav, toggleCompare, clearCompare, user, token, register, login, logout, signIn, demo, addLocalListing, reviewLocal, setLocalStatus, setUser]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

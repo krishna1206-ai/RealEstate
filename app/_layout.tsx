@@ -67,6 +67,7 @@ export default function RootLayout() {
           <Stack.Screen name="privacy-policy" options={{ title: 'Privacy policy' }} />
           <Stack.Screen name="terms" options={{ title: 'Terms of use' }} />
           <Stack.Screen name="notifications" options={{ title: 'Notifications', headerRight: () => null }} />
+          <Stack.Screen name="forgot-password" options={{ title: 'Forgot password', presentation: 'modal' }} />
         </Stack>
         </NoticeProvider>
       </StoreProvider>

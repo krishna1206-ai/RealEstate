@@ -2,8 +2,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Btn, Field, Note, Page, Wrap } from '../src/components/ui';
-import { openUrl } from '../src/contact';
-import { COMPANY } from '../src/data';
 import { useStore } from '../src/store';
 import { C, F } from '../src/theme';
 
@@ -35,14 +33,14 @@ export default function Login() {
         {err ? <Text style={st.err}>{err}</Text> : null}
         <Btn title={busy ? 'Signing in…' : 'Login'} onPress={submit} disabled={busy} style={{ marginTop: 18 }} />
         <View style={st.links}>
-          <Pressable onPress={() => openUrl(`${COMPANY.website}/wp-login.php?action=lostpassword`)}>
+          <Pressable onPress={() => router.push({ pathname: '/forgot-password', params: id.trim() ? { login: id.trim() } : {} })}>
             <Text style={st.link}>Forgot password?</Text>
           </Pressable>
           <Pressable onPress={() => router.replace({ pathname: '/register', params: next ? { next } : {} })}>
             <Text style={st.link}>Register here!</Text>
           </Pressable>
         </View>
-        <Note>Use the same account as on indiaresidential.com.</Note>
+        <Note>New here? Register for a free account to add listings and get alerts for enquiries.</Note>
       </Wrap>
     </Page>
   );

@@ -18,6 +18,15 @@ import { useStore } from '../src/store';
 import { C, F } from '../src/theme';
 
 type Tab = 'overview' | 'leads' | 'listings' | 'users';
+/** Listing filter: a review status, all, or live listings missing a price, size or photo. */
+type ListFilter = Review | '' | 'missing';
+
+/** What a listing lacks that buyers look for first. */
+const missingOf = (p: Property) => [
+  !p.configs.some(c => c.price) && !p.rate ? 'price' : '',
+  !p.configs.some(c => c.sqft) ? 'size' : '',
+  !p.photos.length ? 'photo' : '',
+].filter(Boolean);
 type Table = 'requirements' | 'enquiries';
 
 interface Lead {
@@ -64,7 +73,7 @@ export default function Admin() {
   const [kind, setKind] = useState<'all' | 'req' | 'enq'>('all');
   const [only, setOnly] = useState('');
   // listings tab
-  const [lStatus, setLStatus] = useState<Review | ''>('pending');
+  const [lStatus, setLStatus] = useState<ListFilter>('pending');
   const [q, setQ] = useState('');
   const [list, setList] = useState<Property[]>([]);
   const [total, setTotal] = useState(0);
@@ -94,7 +103,7 @@ export default function Admin() {
   }, [live, token, user?.admin]);
 
   /** First page of a filter, or the next page when more is true. */
-  const loadList = useCallback(async (status: Review | '', term: string, more = false, have = 0) => {
+  const loadList = useCallback(async (status: ListFilter, term: string, more = false, have = 0) => {
     if (!live || !token) return;
     setListBusy(true);
     try {
@@ -155,7 +164,7 @@ export default function Admin() {
     if (!token) return;
     try {
       const np = await apiSetListing(token, p.id, patch);
-      const leaves = !!lStatus && np.review !== lStatus;
+      const leaves = lStatus === 'missing' ? np.review !== 'published' : !!lStatus && np.review !== lStatus;
       setList(xs => (leaves ? xs.filter(x => x.id !== p.id) : xs.map(x => (x.id === p.id ? np : x))));
       if (leaves) setTotal(n => n - 1);
       refresh(); load();
@@ -172,7 +181,7 @@ export default function Admin() {
     } catch (e) { failed(e); }
   });
 
-  const pickStatus = (s: Review | '') => { setLStatus(s); loadList(s, q); };
+  const pickStatus = (s: ListFilter) => { setLStatus(s); loadList(s, q); };
 
   /* ---------------------------------------------------------- website sync */
 
@@ -260,6 +269,7 @@ export default function Admin() {
           <Text style={st.who} numberOfLines={2}>{p.name}</Text>
           <Text style={st.meta}>{placeTxt(p)} · {priceRange(p)} · {p.type}</Text>
           <Text style={st.meta}>{p.owner ? `Added in the app by ${p.owner}` : p.link ? 'From indiaresidential.com' : 'No owner'} · added {nice(p.added)}</Text>
+          {missingOf(p).length ? <Text style={[st.meta, { color: C.amber, fontFamily: F.m }]}>Missing: {missingOf(p).join(', ')}</Text> : null}
         </Pressable>
         <View style={st.btns}>
           {p.review !== 'published' && <Btn small title="Publish" icon="checkmark" onPress={() => patchListing(p, { status: 'published' })} />}
@@ -267,6 +277,7 @@ export default function Admin() {
           {p.review === 'published' && <Btn small kind="outline" title="Unpublish" onPress={() => patchListing(p, { status: 'pending' })} />}
           <Btn small kind="outline" title={p.featured ? 'Unfeature' : 'Feature'} icon={p.featured ? 'star' : 'star-outline'} onPress={() => patchListing(p, { featured: !p.featured })} />
           <Btn small kind="outline" title="Edit" icon="create-outline" onPress={() => router.push({ pathname: '/property-submit-front', params: { id: String(p.id) } })} />
+          {p.link && missingOf(p).length ? <Btn small kind="outline" title="Open on website" icon="open-outline" onPress={() => openUrl(p.link)} /> : null}
           <Btn small kind="outline" title="Delete" icon="trash-outline" onPress={() => delListing(p)} />
         </View>
       </View>
@@ -373,7 +384,7 @@ export default function Admin() {
           <>
             <View style={{ gap: 10, marginBottom: 14 }}>
               <Chips>
-                {([['pending', `Waiting for review${stats?.pending ? ` (${stats.pending})` : ''}`], ['published', 'Live'], ['rejected', 'Not approved'], ['', 'All']] as [Review | '', string][])
+                {([['pending', `Waiting for review${stats?.pending ? ` (${stats.pending})` : ''}`], ['published', 'Live'], ['rejected', 'Not approved'], ['missing', 'Missing details'], ['', 'All']] as [ListFilter, string][])
                   .map(([v, label]) => <Chip key={v || 'all'} label={label} on={lStatus === v} onPress={() => pickStatus(v)} />)}
               </Chips>
               <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -384,7 +395,13 @@ export default function Admin() {
             </View>
             {list.length ? (
               <Text style={[st.meta, { marginTop: 0, marginBottom: 10 }]}>
-                {total.toLocaleString('en-IN')} {lStatus === 'published' ? 'live' : lStatus === 'pending' ? 'waiting for review' : lStatus === 'rejected' ? 'not approved' : ''} listing{total === 1 ? '' : 's'}{q.trim() ? ` matching “${q.trim()}”` : ''}, newest first. Showing {list.length.toLocaleString('en-IN')}.
+                {total.toLocaleString('en-IN')} {lStatus === 'published' ? 'live' : lStatus === 'pending' ? 'waiting for review' : lStatus === 'rejected' ? 'not approved' : lStatus === 'missing' ? 'live' : ''} listing{total === 1 ? '' : 's'}{lStatus === 'missing' ? ' without a price, size or photo' : ''}{q.trim() ? ` matching “${q.trim()}”` : ''}, newest first. Showing {list.length.toLocaleString('en-IN')}.
+              </Text>
+            ) : null}
+            {lStatus === 'missing' && list.length ? (
+              <Text style={[st.meta, { marginTop: 0, marginBottom: 12 }]}>
+                Buyers skip listings with no price or photo. Fill them in on indiaresidential.com (the app picks the change up within 15 minutes),
+                or tap Edit to fix them here; a price or size you set in the app is kept even when the website changes.
               </Text>
             ) : null}
             {list.length ? <View style={st.grid}>{list.map(listingCard)}</View>
