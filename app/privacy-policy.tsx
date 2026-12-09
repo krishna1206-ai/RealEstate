@@ -34,8 +34,8 @@ const SECTIONS: Section[] = [
     body: [
       'We do not sell your personal information. It is seen by:',
       [
-        `${COMPANY.name} staff, who follow up on enquiries and manage listings.`,
-        'The owner or agent who added a listing in the app: when you send an enquiry or book a site visit for their listing, they see your name, mobile number, email (if given), message and chosen time, so they can contact you.',
+        `${COMPANY.name} staff, who manage listings and follow up on requirements, contact messages and enquiries about listings we manage.`,
+        'The owner or agent who added a listing in the app: when you send an enquiry or book a site visit for their listing, they see your name, mobile number, email (if given), message and chosen time, so they can contact you. These go only to them, not to our team.',
         'Everyone using the app: the details and photos of a listing once it is live. Your contact details are not shown on listings.',
         'Companies that host our server and database for us, who store the data on our behalf.',
       ],

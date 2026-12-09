@@ -87,7 +87,7 @@ export default function MyListings() {
         {leads.length ? (
           <>
             <Text style={st.h2}>Enquiries and site visits ({leads.length})</Text>
-            <Text style={st.note}>Buyers who asked about your listings. Our team sees these too.</Text>
+            <Text style={st.note}>Buyers who asked about your listings. These come only to you, so please call them back.</Text>
             <View style={st.grid}>
               {leads.map(l => (
                 <View key={l.id} style={st.card}>

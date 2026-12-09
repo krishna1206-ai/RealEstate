@@ -8,14 +8,19 @@ const { fail, text, int, oneOf, listingOut, requirementOut, enquiryOut, userOut,
 const r = express.Router();
 r.use(requireStaff);
 
+// Enquiries and site visits for a listing a seller added (owner, agent, builder) stay between buyer and seller.
+// Staff see the rest: general contact messages, website listings, and listings staff added.
+const OURS = `NOT EXISTS (SELECT 1 FROM listings l JOIN users u ON u.id = l.owner_id
+  WHERE l.id = enquiries.listing_id AND NOT (u.is_staff OR u.is_admin))`;
+
 r.get('/stats', async (req, res) => {
   const { rows } = await query(`SELECT
     (SELECT COUNT(*) FROM listings WHERE status = 'published')::int AS published,
     (SELECT COUNT(*) FROM listings WHERE status = 'pending')::int AS pending,
     (SELECT COUNT(*) FROM listings WHERE status = 'rejected')::int AS rejected,
     (SELECT COUNT(*) FROM requirements)::int AS requirements,
-    (SELECT COUNT(*) FROM enquiries)::int AS enquiries,
-    (SELECT COUNT(*) FROM requirements WHERE status = 'New')::int + (SELECT COUNT(*) FROM enquiries WHERE status = 'New')::int AS new_leads,
+    (SELECT COUNT(*) FROM enquiries WHERE ${OURS})::int AS enquiries,
+    (SELECT COUNT(*) FROM requirements WHERE status = 'New')::int + (SELECT COUNT(*) FROM enquiries WHERE status = 'New' AND ${OURS})::int AS new_leads,
     (SELECT COUNT(*) FROM users)::int AS users`);
   res.json(rows[0]);
 });
@@ -25,7 +30,7 @@ r.get('/stats', async (req, res) => {
 r.get('/leads', async (req, res) => {
   const [a, b] = await Promise.all([
     query('SELECT * FROM requirements ORDER BY created_at DESC LIMIT 1000'),
-    query('SELECT * FROM enquiries ORDER BY created_at DESC LIMIT 1000'),
+    query(`SELECT * FROM enquiries WHERE ${OURS} ORDER BY created_at DESC LIMIT 1000`),
   ]);
   res.json({ requirements: a.rows.map(requirementOut), enquiries: b.rows.map(enquiryOut) });
 });
@@ -33,12 +38,14 @@ r.get('/leads', async (req, res) => {
 for (const t of ['requirements', 'enquiries']) {
   r.patch(`/${t}/:id`, async (req, res) => {
     const status = oneOf(req.body.status, LEAD_STATUSES, null) || fail(400, 'Unknown status.');
-    const { rows } = await query(`UPDATE ${t} SET status = $2 WHERE id = $1 RETURNING id, status`, [int(req.params.id), status]);
+    const mine = t === 'enquiries' ? ` AND ${OURS}` : '';
+    const { rows } = await query(`UPDATE ${t} SET status = $2 WHERE id = $1${mine} RETURNING id, status`, [int(req.params.id), status]);
     if (!rows[0]) fail(404, 'Lead not found.');
     res.json(rows[0]);
   });
   r.delete(`/${t}/:id`, async (req, res) => {
-    const { rowCount } = await query(`DELETE FROM ${t} WHERE id = $1`, [int(req.params.id)]);
+    const mine = t === 'enquiries' ? ` AND ${OURS}` : '';
+    const { rowCount } = await query(`DELETE FROM ${t} WHERE id = $1${mine}`, [int(req.params.id)]);
     if (!rowCount) fail(404, 'Lead not found.');
     res.json({ id: int(req.params.id), deleted: true });
   });

@@ -42,7 +42,7 @@ const SECTIONS: Section[] = [
   },
   {
     h: 'Enquiries and site visits',
-    body: ['When you send a requirement, enquiry or site visit request, you agree that our team, and the owner or agent of the listing you asked about, may contact you by phone, WhatsApp or email about it. A site visit time is a request until we confirm it.'],
+    body: ['When you send a requirement, enquiry or site visit request, you agree that the owner or agent who added the listing you asked about (or our team, for listings we manage) may contact you by phone, WhatsApp or email about it. Enquiries about a listing an owner or agent added go to them, not to us. A site visit time is a request until it is confirmed.'],
   },
   {
     h: 'What you must not do',

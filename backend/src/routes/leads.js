@@ -37,7 +37,9 @@ r.post('/enquiries', rateLimit('lead', 40), async (req, res) => {
   const b = req.body, c = contact(b);
   let pid = int(b.pid) || null, listing = null;
   if (pid) {
-    const found = await query('SELECT id, title, owner_id FROM listings WHERE id = $1', [pid]);
+    const found = await query(
+      `SELECT l.id, l.title, l.owner_id, COALESCE(u.is_staff OR u.is_admin, FALSE) AS staff_owner
+       FROM listings l LEFT JOIN users u ON u.id = l.owner_id WHERE l.id = $1`, [pid]);
     listing = found.rows[0] ?? null;
     if (!listing) pid = null; // a listing from the website that is not in this database
   }
@@ -50,7 +52,8 @@ r.post('/enquiries', rateLimit('lead', 40), async (req, res) => {
   );
   res.status(201).json({ id: rows[0].id, ok: true });
 
-  // Tell the person who listed the property (not when they enquire about their own), and the team.
+  // A listing a seller added: only that seller is told; it stays between buyer and seller.
+  // Website listings, listings staff added, and general messages: the team is told.
   const what = kind === 'Site visit' ? 'Site visit request' : kind === 'Contact' ? 'New message' : 'New enquiry';
   const detail = kind === 'Site visit' ? [day, time].filter(Boolean).join(', ') : msg.replace(/\s+/g, ' ').slice(0, 140);
   const n = {
@@ -61,7 +64,9 @@ r.post('/enquiries', rateLimit('lead', 40), async (req, res) => {
   if (listing?.owner_id && listing.owner_id !== req.user?.id) {
     notifyUsers([listing.owner_id], { ...n, link: '/my-listings' });
   }
-  notifyStaff({ ...n, link: '/admin' }, listing?.owner_id ?? req.user?.id);
+  if (!listing?.owner_id || listing.staff_owner) {
+    notifyStaff({ ...n, link: '/admin' }, listing?.owner_id ?? req.user?.id);
+  }
 });
 
 module.exports = r;
