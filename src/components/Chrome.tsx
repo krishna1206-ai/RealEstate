@@ -31,7 +31,6 @@ export function TopBar() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { user } = useStore();
-  const { unread } = useNotices();
   const wide = width >= 900;
   const narrow = width < 480;
   const go = (h: Href) => () => router.push(h);
@@ -78,12 +77,7 @@ export function TopBar() {
               {narrow ? <Ionicons name="briefcase-outline" size={18} color={C.red} /> : <Text style={st.addTxt}>Admin</Text>}
             </Pressable>
           )}
-          {user && (
-            <Pressable onPress={go('/notifications')} hitSlop={8} accessibilityLabel={unread ? `Notifications, ${unread} new` : 'Notifications'}>
-              <Ionicons name={unread ? 'notifications' : 'notifications-outline'} size={24} color={unread ? C.red : C.ink} />
-              {unread ? <View style={st.badge}><Text style={st.badgeTxt}>{unread > 99 ? '99+' : unread}</Text></View> : null}
-            </Pressable>
-          )}
+          <NoticeBell />
           <Pressable onPress={go(user ? '/account' : '/login')} hitSlop={8} accessibilityLabel={user ? 'My account' : 'Log in'}>
             <Ionicons name={user ? 'person-circle' : 'person-circle-outline'} size={28} color={user ? C.red : C.ink} />
           </Pressable>
@@ -93,7 +87,22 @@ export function TopBar() {
   );
 }
 
-const MenuLink = ({ label, onPress }: { label: string; onPress: () => void }) => (
+/** Bell with the number of new notifications, for signed-in people. In the top bar and in every page's title bar. */
+export function NoticeBell({ style }: { style?: object }) {
+  const router = useRouter();
+  const { user } = useStore();
+  const { unread } = useNotices();
+  if (!user) return null;
+  return (
+    <Pressable onPress={() => router.push('/notifications')} hitSlop={8} style={style}
+      accessibilityRole="button" accessibilityLabel={unread ? `Notifications, ${unread} new` : 'Notifications'}>
+      <Ionicons name={unread ? 'notifications' : 'notifications-outline'} size={24} color={unread ? C.red : C.ink} />
+      {unread ? <View style={st.badge}><Text style={st.badgeTxt}>{unread > 99 ? '99+' : unread}</Text></View> : null}
+    </Pressable>
+  );
+}
+
+const MenuLink =({ label, onPress }: { label: string; onPress: () => void }) => (
   <Pressable onPress={onPress} style={st.menuLink} accessibilityRole="link"><Text style={st.menuTxt}>{label}</Text></Pressable>
 );
 

@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { NoticeBell } from '../src/components/Chrome';
 import { NoticeProvider } from '../src/notices';
 import { StoreProvider } from '../src/store';
 import { C, F } from '../src/theme';
@@ -44,6 +45,7 @@ export default function RootLayout() {
             headerTitleStyle: { fontFamily: F.b, color: C.ink },
             contentStyle: { backgroundColor: C.bg },
             headerBackTitle: 'Back',
+            headerRight: () => <NoticeBell style={{ marginRight: 16 }} />,
           }}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -64,7 +66,7 @@ export default function RootLayout() {
           <Stack.Screen name="profile" options={{ title: 'My profile' }} />
           <Stack.Screen name="privacy-policy" options={{ title: 'Privacy policy' }} />
           <Stack.Screen name="terms" options={{ title: 'Terms of use' }} />
-          <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+          <Stack.Screen name="notifications" options={{ title: 'Notifications', headerRight: () => null }} />
         </Stack>
         </NoticeProvider>
       </StoreProvider>
