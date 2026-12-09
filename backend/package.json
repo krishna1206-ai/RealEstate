@@ -9,7 +9,9 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "setup": "node scripts/setup.js",
-    "import": "node scripts/import-website.js"
+    "import": "node scripts/import-website.js",
+    "copy-db": "node scripts/copy-db.js",
+    "start:prod": "node scripts/setup.js && node src/server.js"
   },
   "engines": {
     "node": ">=20"

@@ -95,6 +95,22 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications (user_id, id DESC);
 
+-- Uploaded photos (src/media.js), kept here because hosts such as Render wipe the server's disk on restart.
+CREATE TABLE IF NOT EXISTS media (
+  file       TEXT PRIMARY KEY,
+  mime       TEXT NOT NULL,
+  data       BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Forgot-password codes (src/routes/auth.js), one at a time per account.
+CREATE TABLE IF NOT EXISTS password_resets (
+  user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  code_hash  TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  tries      INTEGER NOT NULL DEFAULT 0
+);
+
 -- Website sync bookkeeping (src/sync.js): last run, what came in, last error.
 CREATE TABLE IF NOT EXISTS sync_state (
   key        TEXT PRIMARY KEY,

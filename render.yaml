@@ -1,0 +1,38 @@
+# Render blueprint for the India Residential API (backend/ folder).
+# On render.com: New > Blueprint > pick this GitHub repository. Render reads this file,
+# then asks for the values marked sync: false (they are secrets and never go in git).
+services:
+  - type: web
+    name: india-residential-api
+    runtime: node
+    plan: free                 # sleeps after 15 idle minutes; "starter" stays awake
+    region: singapore          # closest Render region to India
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm run start:prod   # makes the tables if missing, then starts the server
+    healthCheckPath: /api/health
+    autoDeploy: true           # every push to main redeploys
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL      # Neon connection string (postgresql://...?sslmode=require)
+        sync: false
+      - key: JWT_SECRET        # long random string; Render makes one
+        generateValue: true
+      - key: CORS_ORIGIN       # the web app's address, e.g. https://realestate-inky-delta.vercel.app
+        sync: false
+      - key: SYNC_MINUTES
+        value: "15"
+      - key: ADMIN_PASSWORD    # only used if the database has no administrator yet
+        sync: false
+      # Email (optional): password reset codes and lead alerts
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false

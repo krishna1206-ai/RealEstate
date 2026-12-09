@@ -18,7 +18,7 @@ app.use((req, res, next) => {
 });
 const smallJson = express.json({ limit: '1mb' });
 app.use((req, res, next) => (req.path.startsWith('/api/media') ? next() : smallJson(req, res, next)));
-app.use('/uploads', express.static(path.join(__dirname, '../uploads'), { maxAge: '30d', index: false }));
+app.get('/uploads/:file', require('./media').serveMedia);
 
 const api = express.Router();
 api.use(readUser);

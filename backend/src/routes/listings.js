@@ -2,6 +2,7 @@ const express = require('express');
 const { query } = require('../db');
 const { requireUser, isStaff } = require('../auth');
 const { notifyAdmins } = require('../notify');
+const { deleteMedia } = require('../media');
 const { fail, text, longText, int, list, oneOf, listingOut, enquiryOut, rateLimit, TYPES, LISTING_TYPES, LEAD_STATUSES } = require('../util');
 
 const r = express.Router();
@@ -125,6 +126,7 @@ r.delete('/:id', requireUser, async (req, res) => {
   const l = await ownedOrStaff(req);
   await query('DELETE FROM listings WHERE id = $1', [l.id]);
   res.json({ id: l.id, deleted: true });
+  deleteMedia(l.images).catch(() => {});
 });
 
 module.exports = r;

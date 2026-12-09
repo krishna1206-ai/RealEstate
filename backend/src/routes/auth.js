@@ -1,9 +1,8 @@
 const express = require('express');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
 const { pool, query } = require('../db');
+const { deleteMedia } = require('../media');
 const { sign, requireUser } = require('../auth');
 const { sendMail } = require('../mail');
 const { fail, text, digits, oneOf, rateLimit, userOut, ROLES } = require('../util');
@@ -167,7 +166,7 @@ r.delete('/me', requireUser, rateLimit('delete-account', 10), async (req, res) =
     c.release();
   }
   // Uploaded photos of the deleted listings.
-  for (const p of photos) fs.promises.unlink(path.join(__dirname, '../../uploads', path.basename(p))).catch(() => {});
+  deleteMedia(photos).catch(() => {});
   res.json({ ok: true, deleted: true });
 });
 
