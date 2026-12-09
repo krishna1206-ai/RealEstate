@@ -3,6 +3,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import PropertyCard from '../../src/components/PropertyCard';
 import { Btn, Chip, Chips, Empty, Field, Grid, Label, Note, Panel, Seg, Select, Wrap } from '../../src/components/ui';
+import { INDIA_CITIES } from '../../src/cities';
 import ListStatus from '../../src/components/ListStatus';
 import { whatsappUs } from '../../src/contact';
 import { AM, Cat, ListingType, START_REQ } from '../../src/data';
@@ -13,13 +14,6 @@ import { C, F } from '../../src/theme';
 
 const num = (t: string) => +t.replace(/[^\d]/g, '') || 0;
 const toggle = (arr: string[], v: string) => (arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v]);
-/** Offered in the City list even before they have listings. Anything else can be typed in. */
-const MORE_CITIES = [
-  'Chennai', 'Coimbatore', 'Madurai', 'Tiruchirappalli', 'Salem', 'Tiruppur', 'Erode', 'Vellore', 'Tirunelveli', 'Thoothukudi',
-  'Thanjavur', 'Dindigul', 'Karur', 'Namakkal', 'Hosur', 'Kanchipuram', 'Chengalpattu', 'Tiruvallur', 'Cuddalore', 'Villupuram',
-  'Nagercoil', 'Kumbakonam', 'Pollachi', 'Ooty', 'Puducherry', 'Bengaluru', 'Mysuru', 'Hyderabad', 'Kochi', 'Thiruvananthapuram',
-  'Kozhikode', 'Thrissur', 'Palakkad', 'Visakhapatnam', 'Vijayawada', 'Tirupati', 'Mumbai', 'Pune', 'Delhi', 'Gurugram', 'Noida',
-];
 
 export default function PostRequirement() {
   const router = useRouter();
@@ -28,10 +22,10 @@ export default function PostRequirement() {
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState(12);
   const areas = useMemo(() => [...new Set([...r.areas, ...areasIn(r.city).slice(0, 30)])], [r.areas, r.city, areasIn]);
-  // Cities with listings first (with counts), then other common cities a buyer may want, then the one they typed.
+  // Cities with listings first (with counts), then the other cities of India A to Z; any other can be typed in.
   const cityOpts = useMemo(() => {
     const have = new Set(cities.map(c => c.name.toLowerCase()));
-    const more = MORE_CITIES.filter(n => !have.has(n.toLowerCase())).map(name => ({ name, n: 0 }));
+    const more = INDIA_CITIES.filter(n => !have.has(n.toLowerCase())).map(name => ({ name, n: 0 }));
     const all = [...cities, ...more];
     return all.some(c => c.name === r.city) ? all : [{ name: r.city, n: 0 }, ...all];
   }, [cities, r.city]);
