@@ -47,16 +47,20 @@ export default function AddListing() {
       .finally(() => setLoadingEdit(false));
   }, [editId, token, demo]);
 
-  if (!user || !token) {
+  // A visitor fills in the form first. Submit asks them to sign in; the form stays filled
+  // (login and register open on top of it), and the listing is sent as soon as they are signed in.
+  const [needSignIn, setNeedSignIn] = useState(false);
+  const signedIn = !!user && !!token;
+  useEffect(() => {
+    if (needSignIn && signedIn) { setNeedSignIn(false); submit(); }
+  }, [needSignIn, signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (editId && !signedIn) {
     return (
       <Page>
         <Wrap style={{ paddingTop: 24, maxWidth: 560 }}>
-          <Text style={st.h1}>Add Listing</Text>
-          <Empty>Sign in or register to list a property. Owners, agents and builders can all post listings.</Empty>
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
-            <Btn title="Log in" onPress={() => router.push({ pathname: '/login', params: { next: '/property-submit-front' } })} />
-            <Btn title="Register" kind="outline" onPress={() => router.push({ pathname: '/register', params: { next: '/property-submit-front' } })} />
-          </View>
+          <Empty>Sign in to edit your listing.</Empty>
+          <Btn title="Log in" onPress={() => router.push({ pathname: '/login', params: { back: '1' } })} style={{ alignSelf: 'flex-start', marginTop: 16 }} />
         </Wrap>
       </Page>
     );
@@ -86,6 +90,7 @@ export default function AddListing() {
     if (f.name.trim().length < 3) return warn('Missing title', 'Enter the property or project name.');
     if (!f.city.trim()) return warn('Missing city', 'Enter the city.');
     if (!+f.sqft || !+f.price) return warn('Missing price or size', 'Enter the size in ft² and the price in lakh.');
+    if (!user || !token) { setNeedSignIn(true); return; }
     if (demo) {
       const type = f.type, sqft = +f.sqft, price = Math.round(+f.price * 1e5);
       addLocalListing({
@@ -129,7 +134,8 @@ export default function AddListing() {
         <Wrap style={{ paddingTop: 24, paddingBottom: 40, maxWidth: 760 }}>
           <Text style={st.h1}>{editId ? 'Edit listing' : 'Add Listing'}</Text>
           <Text style={st.sub}>
-            {user.staff ? 'As staff, your changes go live straight away.'
+            {!user ? 'Owners, agents and builders can list a property. Fill in the details; you sign in or create a free account when you submit.'
+              : user.staff ?'As staff, your changes go live straight away.'
               : editId ? 'After you save, our team checks the changes before they show in the app.'
               : 'Your listing goes to our team for a quick check, then appears in the app.'}
             {editId && review ? ` Status now: ${review === 'published' ? 'live' : review === 'pending' ? 'waiting for review' : 'not approved'}.` : ''}
@@ -206,7 +212,20 @@ export default function AddListing() {
             <Note>Up to 8 photos, JPEG or PNG, under 8 MB each. The first one is the cover.</Note>
           </Panel>
 
-          <Btn title={step || (editId ? 'Save changes' : 'Submit listing')} onPress={submit} disabled={!!step || loadingEdit || !!editErr} style={{ marginTop: 20 }} />
+          {needSignIn && !signedIn ? (
+            <View style={st.signin}>
+              <Text style={st.h2}>One last step: sign in to submit</Text>
+              <Text style={[st.sub, { fontSize: 14 }]}>
+                Log in, or create a free account. Your details and photos stay filled in, and the listing is sent as soon as you are signed in.
+                Afterwards you can see, edit or delete it in Account.
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
+                <Btn title="Log in and submit" onPress={() => router.push({ pathname: '/login', params: { back: '1' } })} />
+                <Btn title="Register and submit" kind="outline" onPress={() => router.push('/register')} />
+              </View>
+            </View>
+          ) : null}
+          <Btn title={step || (editId ? 'Save changes' : signedIn ? 'Submit listing' : 'Continue to submit')} onPress={submit} disabled={!!step || loadingEdit || !!editErr} style={{ marginTop: 20 }} />
         </Wrap>
       </Page>
     </KeyboardAvoidingView>
@@ -218,6 +237,7 @@ const st = StyleSheet.create({
   h2: { fontSize: 17, fontFamily: F.b, color: C.ink },
   sub: { fontSize: 15, fontFamily: F.r, color: C.text, marginTop: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  signin: { marginTop: 20, padding: 16, borderRadius: 6, borderWidth: 1, borderColor: C.red, backgroundColor: '#fff5f6' },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
   photo: { width: 104, height: 78, borderRadius: 4 },
   addPhoto: { borderWidth: 1, borderStyle: 'dashed', borderColor: C.mute, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },

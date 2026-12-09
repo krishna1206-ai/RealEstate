@@ -9,14 +9,15 @@ import { C, F } from '../src/theme';
 
 export default function Login() {
   const router = useRouter();
-  const { next } = useLocalSearchParams<{ next?: string }>();
+  const { next, back } = useLocalSearchParams<{ next?: string; back?: string }>();
   const { login } = useStore();
   const [id, setId] = useState('');
   const [pw, setPw] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const done = (staff: boolean) => (staff ? router.replace('/admin') : next ? router.replace(next as never) : router.canGoBack() ? router.back() : router.replace('/account'));
+  // back=1: return to the page that asked (such as a filled-in Add Listing form), even for staff.
+  const done = (staff: boolean) => (back && router.canGoBack() ? router.back() : staff ? router.replace('/admin') : next ? router.replace(next as never) : router.canGoBack() ? router.back() : router.replace('/account'));
   const submit = async () => {
     if (!id.trim() || !pw) { setErr('Enter your username or email and password.'); return; }
     setBusy(true);

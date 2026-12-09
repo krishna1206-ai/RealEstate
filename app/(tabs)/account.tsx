@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import MyProperties from '../../src/components/MyProperties';
 import { Btn, IconName, Page, Wrap } from '../../src/components/ui';
 import { callUs, emailUs, openUrl, whatsappUs } from '../../src/contact';
 import { COMPANY, LINKS } from '../../src/data';
@@ -52,9 +53,16 @@ export default function Account() {
           </View>
         )}
 
+        {user ? (
+          <>
+            <Text style={st.group}>My properties</Text>
+            <MyProperties />
+          </>
+        ) : null}
+
         <Text style={st.group}>Properties</Text>
         <View style={st.box}>
-          <Item icon="add-circle-outline" title="Add Listing" sub={user ? 'Our team reviews it before it goes live' : 'Sign in to list a property'} onPress={go('/property-submit-front')} />
+          <Item icon="add-circle-outline" title="Add Listing" sub={user ? 'Our team reviews it before it goes live' : 'List your property: sign in when you submit'} onPress={go('/property-submit-front')} />
           {user && <Item icon="person-outline" title="My profile" sub={state.session?.weak ? 'Change your password: it is easy to guess' : 'Edit your details, change password'} onPress={go('/profile')} />}
           {user && <Item icon="home-outline" title="My listings" sub="See their status, edit or delete them" onPress={go('/my-listings')} />}
           <Item icon="options-outline" title="Post requirement" onPress={go('/post-requirement')} />
