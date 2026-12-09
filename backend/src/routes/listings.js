@@ -1,7 +1,7 @@
 const express = require('express');
 const { query } = require('../db');
 const { requireUser, isStaff } = require('../auth');
-const { notifyStaff } = require('../notify');
+const { notifyAdmins } = require('../notify');
 const { fail, text, longText, int, list, oneOf, listingOut, enquiryOut, rateLimit, TYPES, LISTING_TYPES, LEAD_STATUSES } = require('../util');
 
 const r = express.Router();
@@ -72,10 +72,11 @@ r.get('/:id', async (req, res) => {
   res.json(listingOut(req, l, true));
 });
 
-// Staff listings are published at once; everyone else's wait for review.
+// Only an administrator's own listings go live at once. Everyone else's, staff included, wait until an
+// administrator publishes them; until then only the person who added it and the admin side can see it.
 r.post('/', requireUser, rateLimit('listing', 30), async (req, res) => {
   const f = fields(localPaths(req, req.body));
-  const status = isStaff(req.user) ? 'published' : 'pending';
+  const status = req.user.is_admin ? 'published' : 'pending';
   const cols = Object.keys(f);
   const { rows } = await query(
     `INSERT INTO listings (${cols.join(', ')}, status, owner_id)
@@ -84,7 +85,7 @@ r.post('/', requireUser, rateLimit('listing', 30), async (req, res) => {
   );
   res.status(201).json(listingOut(req, rows[0], true));
   if (status === 'pending') {
-    notifyStaff({
+    notifyAdmins({
       kind: 'review', title: `New listing to review: ${rows[0].title}`,
       body: [req.user.name || req.user.username, [rows[0].area, rows[0].city].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
       link: '/admin',
@@ -100,11 +101,11 @@ async function ownedOrStaff(req) {
   return l;
 }
 
-// Edit. When an owner edits a listing it goes back for review.
+// Edit. Unless an administrator makes the change, the listing goes back to the administrator for review.
 r.put('/:id', requireUser, async (req, res) => {
   const l = await ownedOrStaff(req);
   const f = fields(localPaths(req, req.body));
-  const status = isStaff(req.user) ? l.status : 'pending';
+  const status = req.user.is_admin ? l.status : 'pending';
   const cols = Object.keys(f);
   const { rows } = await query(
     `UPDATE listings SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')}, status = $${cols.length + 2}, updated_at = NOW()
@@ -113,7 +114,7 @@ r.put('/:id', requireUser, async (req, res) => {
   );
   res.json(listingOut(req, rows[0], true));
   if (status === 'pending') {
-    notifyStaff({
+    notifyAdmins({
       kind: 'review', title: `Listing changed, please review: ${rows[0].title}`,
       body: req.user.name || req.user.username, link: '/admin',
     });

@@ -133,7 +133,7 @@ export default function AddListing() {
       if (p.review === 'published') {
         notify(editId ? 'Changes saved' : 'Listing published', editId ? 'The listing is updated in the app.' : 'It is live in the app now.', back);
       } else {
-        notify(editId ? 'Changes sent for review' : 'Listing submitted', 'Thank you. Our team will check the details and publish it, usually within one working day.', back);
+        notify(editId ? 'Changes sent for review' : 'Listing submitted', 'Thank you. It is with the administrator now. You get a notification when it is published and visible to everyone.', back);
       }
     } catch (e) {
       warn(editId ? 'Could not save' : 'Could not submit', e instanceof ApiError && e.noServer
@@ -151,9 +151,9 @@ export default function AddListing() {
           <Text style={st.h1}>{editId ? 'Edit listing' : 'Add Listing'}</Text>
           <Text style={st.sub}>
             {!user ? 'Owners, agents and builders can list a property. Fill in the details; you sign in or create a free account when you submit.'
-              : user.staff ?'As staff, your changes go live straight away.'
-              : editId ? 'After you save, our team checks the changes before they show in the app.'
-              : 'Your listing goes to our team for a quick check, then appears in the app.'}
+              : user.admin ? 'As administrator, your listing goes live straight away.'
+              : editId ? 'After you save, the administrator checks the changes before they show to everyone.'
+              : 'Your listing goes to the administrator first. Once it is published, everyone can see it.'}
             {editId && review ? ` Status now: ${review === 'published' ? 'live' : review === 'pending' ? 'waiting for review' : 'not approved'}.` : ''}
           </Text>
           {loadingEdit ? <ActivityIndicator color={C.red} style={{ marginTop: 20 }} /> : null}

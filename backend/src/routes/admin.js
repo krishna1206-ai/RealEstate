@@ -77,9 +77,10 @@ r.get('/listings', async (req, res) => {
   res.json({ total: count.rows[0].n, items: list.rows.map(x => listingOut(req, x, true)) });
 });
 
-// Publish, reject, feature or tag a listing.
+// Publish, reject, feature or tag a listing. Only an administrator decides what goes live.
 r.patch('/listings/:id', async (req, res) => {
   const b = req.body, sets = [], args = [int(req.params.id)];
+  if (b.status !== undefined && !req.user.is_admin) fail(403, 'Only an administrator can publish, reject or unpublish a listing.');
   if (b.status !== undefined) { args.push(oneOf(b.status, ['pending', 'published', 'rejected'], null) || fail(400, 'Unknown status.')); sets.push(`status = $${args.length}`); }
   if (b.featured !== undefined) { args.push(!!b.featured); sets.push(`featured = $${args.length}`); }
   if (b.tag !== undefined) { args.push(text(b.tag, 30)); sets.push(`tag = $${args.length}`); }

@@ -63,4 +63,14 @@ async function notifyStaff(n, skip) {
   }
 }
 
-module.exports = { ensure, notifyUsers, notifyStaff };
+/** To every administrator: listings waiting for their approval. */
+async function notifyAdmins(n, skip) {
+  try {
+    const { rows } = await query('SELECT id FROM users WHERE is_admin');
+    await notifyUsers(rows.map(r => r.id).filter(id => id !== skip), n);
+  } catch (e) {
+    console.error('Could not notify administrators:', e.message);
+  }
+}
+
+module.exports = { ensure, notifyUsers, notifyStaff, notifyAdmins };

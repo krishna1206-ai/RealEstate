@@ -82,6 +82,8 @@ export default function Admin() {
   const [syncing, setSyncing] = useState(false);
 
   const live = !!token && !demo && !!user?.staff;
+  /** Only an administrator publishes, rejects or unpublishes listings; staff can edit, feature and delete. */
+  const isAdmin = !!user?.admin;
 
   const load = useCallback(async () => {
     if (!live || !token) return;
@@ -272,9 +274,9 @@ export default function Admin() {
           {missingOf(p).length ? <Text style={[st.meta, { color: C.amber, fontFamily: F.m }]}>Missing: {missingOf(p).join(', ')}</Text> : null}
         </Pressable>
         <View style={st.btns}>
-          {p.review !== 'published' && <Btn small title="Publish" icon="checkmark" onPress={() => patchListing(p, { status: 'published' })} />}
-          {p.review === 'pending' && <Btn small kind="outline" title="Reject" onPress={() => ask('Reject this listing?', p.name, 'Reject', () => patchListing(p, { status: 'rejected' }))} />}
-          {p.review === 'published' && <Btn small kind="outline" title="Unpublish" onPress={() => patchListing(p, { status: 'pending' })} />}
+          {isAdmin && p.review !== 'published' && <Btn small title="Publish" icon="checkmark" onPress={() => patchListing(p, { status: 'published' })} />}
+          {isAdmin && p.review === 'pending' && <Btn small kind="outline" title="Reject" onPress={() => ask('Reject this listing?', p.name, 'Reject', () => patchListing(p, { status: 'rejected' }))} />}
+          {isAdmin && p.review === 'published' && <Btn small kind="outline" title="Unpublish" onPress={() => patchListing(p, { status: 'pending' })} />}
           <Btn small kind="outline" title={p.featured ? 'Unfeature' : 'Feature'} icon={p.featured ? 'star' : 'star-outline'} onPress={() => patchListing(p, { featured: !p.featured })} />
           <Btn small kind="outline" title="Edit" icon="create-outline" onPress={() => router.push({ pathname: '/property-submit-front', params: { id: String(p.id) } })} />
           {p.link && missingOf(p).length ? <Btn small kind="outline" title="Open on website" icon="open-outline" onPress={() => openUrl(p.link)} /> : null}
