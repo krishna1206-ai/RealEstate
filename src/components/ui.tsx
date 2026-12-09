@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import {
-  Modal, Pressable, ScrollView, ScrollViewProps, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle,
+  Modal, Platform, Pressable, ScrollView, ScrollViewProps, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle,
 } from 'react-native';
 import { C, F, MAXW } from '../theme';
 
@@ -75,11 +75,24 @@ export function Field({ label, unit, style, ...rest }: TextInputProps & { label:
 }
 
 export interface Opt<T extends string> { v: T; label: string }
-export function Select<T extends string>({ label, value, options, onChange, style }: {
-  label?: string; value: T; options: Opt<T>[]; onChange: (v: T) => void; style?: ViewStyle;
+/**
+ * Dropdown. Long lists (more than 8 choices) get a search box.
+ * custom: the person may also use what they typed when it is not in the list (such as a city with no listings yet).
+ */
+export function Select<T extends string>({ label, value, options, onChange, style, custom }: {
+  label?: string; value: T; options: Opt<T>[]; onChange: (v: T) => void; style?: ViewStyle; custom?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
   const cur = options.find(o => o.v === value);
+  const searchable = options.length > 8 || !!custom;
+  const typed = q.trim().replace(/\s+/g, ' ');
+  const shown = typed ? options.filter(o => o.label.toLowerCase().includes(typed.toLowerCase())) : options;
+  const exact = options.some(o => o.v.toLowerCase() === typed.toLowerCase());
+  // Capitalise each word of a typed city: "salem" -> "Salem".
+  const own = typed.replace(/\b\w/g, ch => ch.toUpperCase()) as T;
+  const choose = (v: T) => { onChange(v); setOpen(false); setQ(''); };
+  const close = () => { setOpen(false); setQ(''); };
   return (
     <View style={[{ flex: 1, minWidth: 150 }, style]}>
       {label ? <Label>{label}</Label> : null}
@@ -87,17 +100,34 @@ export function Select<T extends string>({ label, value, options, onChange, styl
         <Text style={s.selectTxt} numberOfLines={1}>{cur?.label ?? 'Choose'}</Text>
         <Ionicons name="chevron-down" size={16} color={C.mute} />
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={s.backdrop} onPress={() => setOpen(false)}>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
+        <Pressable style={s.backdrop} onPress={close}>
           <Pressable style={s.sheet} onPress={() => {}}>
             {label ? <Text style={s.sheetT}>{label}</Text> : null}
-            <ScrollView>
-              {options.map(o => (
-                <Pressable key={o.v} style={s.opt} onPress={() => { onChange(o.v); setOpen(false); }}>
+            {searchable ? (
+              <View style={s.search}>
+                <Ionicons name="search" size={16} color={C.mute} />
+                <TextInput value={q} onChangeText={setQ} autoFocus={Platform.OS === 'web'} placeholder={custom ? `Search or type a ${(label ?? 'name').toLowerCase()}` : 'Search'}
+                  placeholderTextColor={C.mute} style={s.searchIn} autoCorrect={false} accessibilityLabel={`Search ${label ?? ''}`}
+                  returnKeyType="done" onSubmitEditing={() => { if (shown.length === 1) choose(shown[0].v); else if (custom && typed && !exact) choose(own); }} />
+                {q ? <Pressable onPress={() => setQ('')} accessibilityLabel="Clear search"><Ionicons name="close-circle" size={18} color={C.mute} /></Pressable> : null}
+              </View>
+            ) : null}
+            <ScrollView keyboardShouldPersistTaps="handled">
+              {shown.map(o => (
+                <Pressable key={o.v} style={s.opt} onPress={() => choose(o.v)}>
                   <Text style={[s.optTxt, o.v === value && { color: C.red, fontFamily: F.b }]}>{o.label}</Text>
                   {o.v === value && <Ionicons name="checkmark" size={18} color={C.red} />}
                 </Pressable>
               ))}
+              {/* After the matches: typing "mad" shows Madurai first, and "Use Mad" last. */}
+              {custom && typed && !exact ? (
+                <Pressable style={s.opt} onPress={() => choose(own)}>
+                  <Text style={[s.optTxt, { color: C.red, fontFamily: F.m }]}>Use “{own}”{shown.length ? '' : ` (no listings there yet)`}</Text>
+                  <Ionicons name="add" size={18} color={C.red} />
+                </Pressable>
+              ) : null}
+              {!shown.length && !(custom && typed) ? <Text style={[s.optTxt, { padding: 14, color: C.mute }]}>No match for “{typed}”.</Text> : null}
             </ScrollView>
           </Pressable>
         </Pressable>
@@ -188,6 +218,8 @@ export const s = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: C.scrim, justifyContent: 'center', padding: 24 },
   sheet: { backgroundColor: C.bg, borderRadius: 8, paddingVertical: 8, maxHeight: '75%', width: '100%', maxWidth: 420, alignSelf: 'center' },
   sheetT: { fontSize: 13, fontFamily: F.m, color: C.mute, paddingHorizontal: 18, paddingVertical: 8 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 14, marginBottom: 6, paddingHorizontal: 12, borderWidth: 1, borderColor: C.line, borderRadius: 6, backgroundColor: C.soft },
+  searchIn: { flex: 1, height: 42, fontSize: 15, fontFamily: F.r, color: C.ink, outlineStyle: 'none' } as never,
   opt: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, minHeight: 48 },
   optTxt: { fontSize: 16, fontFamily: F.r, color: C.ink },
   seg: { flexDirection: 'row', borderWidth: 1, borderColor: C.line, borderRadius: 4, padding: 3, gap: 3, backgroundColor: C.bg },

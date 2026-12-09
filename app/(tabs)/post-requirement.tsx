@@ -13,6 +13,13 @@ import { C, F } from '../../src/theme';
 
 const num = (t: string) => +t.replace(/[^\d]/g, '') || 0;
 const toggle = (arr: string[], v: string) => (arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v]);
+/** Offered in the City list even before they have listings. Anything else can be typed in. */
+const MORE_CITIES = [
+  'Chennai', 'Coimbatore', 'Madurai', 'Tiruchirappalli', 'Salem', 'Tiruppur', 'Erode', 'Vellore', 'Tirunelveli', 'Thoothukudi',
+  'Thanjavur', 'Dindigul', 'Karur', 'Namakkal', 'Hosur', 'Kanchipuram', 'Chengalpattu', 'Tiruvallur', 'Cuddalore', 'Villupuram',
+  'Nagercoil', 'Kumbakonam', 'Pollachi', 'Ooty', 'Puducherry', 'Bengaluru', 'Mysuru', 'Hyderabad', 'Kochi', 'Thiruvananthapuram',
+  'Kozhikode', 'Thrissur', 'Palakkad', 'Visakhapatnam', 'Vijayawada', 'Tirupati', 'Mumbai', 'Pune', 'Delhi', 'Gurugram', 'Noida',
+];
 
 export default function PostRequirement() {
   const router = useRouter();
@@ -21,7 +28,13 @@ export default function PostRequirement() {
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState(12);
   const areas = useMemo(() => [...new Set([...r.areas, ...areasIn(r.city).slice(0, 30)])], [r.areas, r.city, areasIn]);
-  const cityOpts = cities.some(c => c.name === r.city) ? cities : [{ name: r.city, n: 0 }, ...cities];
+  // Cities with listings first (with counts), then other common cities a buyer may want, then the one they typed.
+  const cityOpts = useMemo(() => {
+    const have = new Set(cities.map(c => c.name.toLowerCase()));
+    const more = MORE_CITIES.filter(n => !have.has(n.toLowerCase())).map(name => ({ name, n: 0 }));
+    const all = [...cities, ...more];
+    return all.some(c => c.name === r.city) ? all : [{ name: r.city, n: 0 }, ...all];
+  }, [cities, r.city]);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [resultsY, setResultsY] = useState(0);
   const wide = width >= 980;
@@ -59,7 +72,7 @@ export default function PostRequirement() {
         <Pressable onPress={() => setDraft({ ...START_REQ, name: r.name, phone: r.phone })} hitSlop={8}><Text style={st.link}>Reset</Text></Pressable>
       </View>
       <View style={st.row}>
-        <Select label="City" value={r.city} onChange={v => patchDraft({ city: v, areas: [] })} options={cityOpts.map(c => ({ v: c.name, label: c.n ? `${c.name} (${c.n})` : c.name }))} />
+        <Select custom label="City" value={r.city} onChange={v => patchDraft({ city: v, areas: [] })} options={cityOpts.map(c => ({ v: c.name, label: c.n ? `${c.name} (${c.n})` : c.name }))} />
         <Select<'Any' | Cat> label="Category" value={r.type} onChange={v => patchDraft({ type: v, bhk: v === 'Plot' ? '' : r.bhk })}
           options={[{ v: 'Any', label: 'Any' }, { v: 'Apartment', label: 'Apartment' }, { v: 'Independent House', label: 'Independent house' }, { v: 'Villa', label: 'Villa' }, { v: 'Plot', label: 'Land / plot' }]} />
       </View>
